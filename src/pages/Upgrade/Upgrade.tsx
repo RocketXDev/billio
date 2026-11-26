@@ -1,5 +1,5 @@
 // src/pages/Upgrade.tsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { showError, showErrorMessage } from "../../lib/notify";
@@ -7,6 +7,16 @@ import { usePlan } from "../../hooks/usePlan";
 import { applyReferralRewards } from "../../hooks/useReferrals";
 import { REFERRALS_PER_REWARD } from "../../lib/referral";
 import { isNativeApp } from "../../lib/native";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCoachIdentity } from "../../hooks/useCoachIdentity";
+import {
+  appStoreBillingAvailable,
+  buyPro,
+  loadProOffer,
+  openAppleSubscriptions,
+  restoreApplePurchases,
+  type ProOffer,
+} from "../../lib/appStoreBilling";
 import {
   FaCrown,
   FaCheck,
@@ -73,13 +83,23 @@ function Upgrade() {
   const [subscriptionPeriodEnd, setSubscriptionPeriodEnd] = useState<string | null>(null);
   const [trialEnd, setTrialEnd] = useState<string | null>(null);
   const [stripeSubscriptionId, setStripeSubscriptionId] = useState<string | null>(null);
+  // "apple" when Pro comes from the App Store (revenuecat-webhook), else Stripe.
+  const [billingSource, setBillingSource] = useState<string | null>(null);
+  const [trialUsed, setTrialUsed] = useState(false);
+
+  // App Store app: Apple's price and the purchase state.
+  const { coachId } = useCoachIdentity();
+  const queryClient = useQueryClient();
+  const [appleOffer, setAppleOffer] = useState<ProOffer | null>(null);
+  const [appleOfferFailed, setAppleOfferFailed] = useState(false);
+  const [applePurchasing, setApplePurchasing] = useState(false);
+  const [appleActivating, setAppleActivating] = useState(false);
 
   const [cancelLoading, setCancelLoading] = useState(false);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [cancelSuccess, setCancelSuccess] = useState(false);
 
-  useEffect(() => {
-    async function loadCoach() {
+  const loadCoach = useCallback(async () => {
       try {
         const { data: sessionData } = await supabase.auth.getSession();
         const user = sessionData.session?.user;
@@ -103,17 +123,109 @@ function Upgrade() {
             .single();
 
           setTrialEligible(coachData ? !coachData.trial_used : false);
+          setTrialUsed(!!coachData?.trial_used);
           setTrialEnd(coachData?.trial_end ?? null);
           setSubscriptionStatus(coachData?.subscription_status ?? null);
           setSubscriptionPeriodEnd(coachData?.subscription_period_end ?? null);
           setStripeSubscriptionId(coachData?.stripe_subscription_id ?? null);
+
+          // Separate, and allowed to fail: before supabase/sql/apple_subscriptions.sql
+          // has run the column doesn't exist, and everything is Stripe.
+          const { data: billing } = await supabase
+            .from("coaches")
+            .select("billing_source")
+            .eq("profile_id", profileData.id)
+            .maybeSingle();
+          setBillingSource(billing?.billing_source ?? null);
         }
       } finally {
         setTrialLoading(false);
       }
-    }
-    loadCoach();
   }, []);
+
+  useEffect(() => {
+    loadCoach();
+  }, [loadCoach]);
+
+  // App Store app, free coach: Apple's price for the right product (with the
+  // free trial only if this coach hasn't had one, on Stripe or Apple).
+  useEffect(() => {
+    if (!appStoreBillingAvailable || !coachId || isPro || trialLoading) return;
+    let cancelled = false;
+    setAppleOfferFailed(false);
+    loadProOffer(coachId, trialUsed)
+      .then((offer) => {
+        if (cancelled) return;
+        setAppleOffer(offer);
+        if (!offer) setAppleOfferFailed(true);
+      })
+      .catch((err) => {
+        console.warn("Couldn't load the App Store price:", err);
+        if (!cancelled) setAppleOfferFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [coachId, isPro, trialLoading, trialUsed]);
+
+  // After an Apple purchase, RevenueCat tells the server (revenuecat-webhook),
+  // which switches the coach to Pro. Check back for a little while.
+  async function waitForPro() {
+    setAppleActivating(true);
+    try {
+      for (let attempt = 0; attempt < 15; attempt++) {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        const { data } = await supabase.from("coaches").select("plan").eq("id", coachId).maybeSingle();
+        if (data?.plan === "pro") {
+          await queryClient.invalidateQueries({ queryKey: ["coach-identity"] });
+          await loadCoach();
+          return true;
+        }
+      }
+      return false;
+    } finally {
+      setAppleActivating(false);
+    }
+  }
+
+  async function handleAppleSubscribe() {
+    if (!appleOffer || applePurchasing) return;
+    setApplePurchasing(true);
+    try {
+      const outcome = await buyPro(coachId, appleOffer);
+      if (outcome === "cancelled") return;
+      if (!(await waitForPro())) {
+        showErrorMessage(
+          "Your purchase went through",
+          "Pro is still switching on. Pull down to refresh in a minute, or contact support if it doesn't change.",
+          null,
+        );
+      }
+    } catch (err) {
+      showError("complete the purchase", err);
+    } finally {
+      setApplePurchasing(false);
+    }
+  }
+
+  async function handleAppleRestore() {
+    try {
+      const active = await restoreApplePurchases(coachId);
+      if (!active) {
+        showErrorMessage("No subscription found", "There's no active Billio Pro subscription on this Apple Account.", null);
+        return;
+      }
+      if (!(await waitForPro())) {
+        showErrorMessage(
+          "Subscription found",
+          "Your Apple subscription is active. Pro will switch on shortly; contact support if it doesn't.",
+          null,
+        );
+      }
+    } catch (err) {
+      showError("restore your purchases", err);
+    }
+  }
 
   // A free month earned from referrals is only credited once something calls
   // Stripe. This page is where a coach checks on billing, so cash in anything
@@ -184,7 +296,11 @@ function Upgrade() {
   // subscription_status of its own — it's granted manually — so it needs its
   // own branch here rather than relying on the "active" check below, which
   // only ever gets set by the Stripe webhook.
-  const isComped = !stripeSubscriptionId && !!periodEndDate;
+  const isAppleBilled = billingSource === "apple";
+  const isComped =
+    subscriptionStatus === "comped" || (!stripeSubscriptionId && !isAppleBilled && !!periodEndDate);
+  // Apple's localized price inside the app; the website keeps its own.
+  const proPrice = isNativeApp && appleOffer ? appleOffer.price : PRO_PRICE;
 
   const countdownDate = isTrialing
     ? trialEndDate
@@ -295,10 +411,10 @@ function Upgrade() {
               </div>
               <div className="up-card-label up-pro-label">Pro</div>
               <div className="up-card-price">
-                <strong className="up-pro-price-num">{PRO_PRICE}</strong>
+                <strong className="up-pro-price-num">{proPrice}</strong>
                 <span className="up-pro-price-period">/ mo</span>
               </div>
-              {trialEligible && (
+              {trialEligible && (!isNativeApp || !!appleOffer?.trial) && (
                 <div className="up-trial-note">
                   First {TRIAL_DAYS} days free
                 </div>
@@ -322,18 +438,72 @@ function Upgrade() {
             <h3>Invite {REFERRALS_PER_REWARD}, get a month free</h3>
             <p>
               {isPro
-                ? `Every ${REFERRALS_PER_REWARD} coaches who start Pro on your link waives a month of your bill.`
+                ? isAppleBilled || isNativeApp
+                  ? `Every ${REFERRALS_PER_REWARD} coaches who start Pro on your link earns you a free month of Pro.`
+                  : `Every ${REFERRALS_PER_REWARD} coaches who start Pro on your link waives a month of your bill.`
+                : isNativeApp
+                ? `Refer ${REFERRALS_PER_REWARD} coaches who start Pro and earn a free month of Pro.`
                 : `Refer ${REFERRALS_PER_REWARD} coaches and we'll waive your first month after the trial.`}
             </p>
           </div>
           <FaChevronRight className="ref-promo-arrow" />
         </Link>
 
-        {/* App Store app: no Stripe Checkout (Apple requires its own in-app
-            purchase, which replaces this note in a later stage). */}
+        {/* App Store app: Apple in-app purchase (lib/appStoreBilling.ts).
+            Apple requires the price, renewal terms, Terms and Privacy links
+            and a way to restore purchases right here. */}
         {!isPro && isNativeApp && (
           <div className="up-cta">
-            <p className="up-disclaimer">Upgrading to Pro inside the app is coming soon.</p>
+            {appleOffer ? (
+              <>
+                <button
+                  type="button"
+                  className="up-main-btn"
+                  onClick={handleAppleSubscribe}
+                  disabled={applePurchasing || appleActivating}
+                >
+                  {appleActivating ? (
+                    <span className="up-btn-loading">
+                      <span className="up-spinner" /> Switching on Pro...
+                    </span>
+                  ) : applePurchasing ? (
+                    <span className="up-btn-loading">
+                      <span className="up-spinner" /> Opening the App Store...
+                    </span>
+                  ) : appleOffer.trial ? (
+                    <>
+                      <FaCrown style={{ fontSize: 13, marginRight: 8 }} />
+                      Start {TRIAL_DAYS}-day free trial
+                    </>
+                  ) : (
+                    <>
+                      <FaCrown style={{ fontSize: 13, marginRight: 8 }} />
+                      Subscribe for {appleOffer.price}/month
+                    </>
+                  )}
+                </button>
+
+                <p className="up-disclaimer">
+                  {appleOffer.trial
+                    ? <>Free for {TRIAL_DAYS} days, then {appleOffer.price}/month. </>
+                    : <>{appleOffer.price}/month. </>}
+                  Billio Pro renews automatically each month until you cancel. Cancel at least
+                  24 hours before the period ends in your Apple Account settings. By subscribing
+                  you agree to our <Link to="/terms">Terms of Use</Link> and{" "}
+                  <Link to="/privacy">Privacy Policy</Link>.
+                </p>
+
+                <button type="button" className="up-restore-btn" onClick={handleAppleRestore}>
+                  Restore purchases
+                </button>
+              </>
+            ) : appleOfferFailed || !appStoreBillingAvailable ? (
+              <p className="up-disclaimer">
+                Subscriptions aren't available right now. Please check your connection and try again.
+              </p>
+            ) : (
+              <p className="up-disclaimer">Loading the App Store price...</p>
+            )}
           </div>
         )}
 
@@ -400,7 +570,15 @@ function Upgrade() {
             <FaCrown className="up-manage-icon" />
             <h3>You're on Pro</h3>
             <p>
-              {isTrialing ? (
+              {isAppleBilled && !isComped ? (
+                isNativeApp ? (
+                  <>Your subscription is through the App Store. Change or cancel it any time in your Apple Account settings.</>
+                ) : (
+                  <>Your subscription is through the App Store. To change or cancel it, open Settings on your iPhone, tap your name, then Subscriptions.</>
+                )
+              ) : isNativeApp && !isComped ? (
+                <>Your Pro subscription is managed on the Billio website.</>
+              ) : isTrialing ? (
                 <>You'll be billed {PRO_PRICE}/mo when your trial ends, unless you cancel first.</>
               ) : cancelSuccess ? (
                 <>No further charges will be made.</>
@@ -435,9 +613,15 @@ function Upgrade() {
                   onClick={() => navigate("/dashboard")}>
                   Back to Dashboard
                 </button>
-                {/* No real Stripe subscription behind a comped account, so
-                    there's nothing for cancel-subscription to act on. */}
-                {!isComped && (
+                {/* Apple subscribers change or cancel with Apple. */}
+                {isAppleBilled && !isComped && isNativeApp && (
+                  <button type="button" className="up-cancel-btn" onClick={openAppleSubscriptions}>
+                    Manage subscription
+                  </button>
+                )}
+                {/* Stripe's cancel button: only on the website, only for a real
+                    Stripe subscription (not comped, not Apple). */}
+                {!isComped && !isAppleBilled && !isNativeApp && (
                   <button type="button" className="up-cancel-btn"
                     onClick={() => setCancelConfirm(true)}>
                     Cancel subscription

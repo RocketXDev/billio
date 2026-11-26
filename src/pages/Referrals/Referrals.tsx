@@ -28,6 +28,7 @@ function Referrals() {
   const [copied, setCopied] = useState(false);
   const [trialEnd, setTrialEnd] = useState<string | null>(null);
   const [hasSubscription, setHasSubscription] = useState(false);
+  const [paysThroughApple, setPaysThroughApple] = useState(false);
 
   const link = summary.code ? buildReferralLink(summary.code) : "";
   const perReward = summary.referralsPerReward;
@@ -68,6 +69,14 @@ function Referrals() {
 
       setTrialEnd(coachData?.trial_end ?? null);
       setHasSubscription(!!coachData?.stripe_subscription_id);
+
+      // Separate, and allowed to fail before apple_subscriptions.sql has run.
+      const { data: billing } = await supabase
+        .from("coaches")
+        .select("billing_source")
+        .eq("profile_id", profileData.id)
+        .maybeSingle();
+      setPaysThroughApple(billing?.billing_source === "apple");
     }
     loadBilling();
   }, []);
@@ -131,8 +140,12 @@ function Referrals() {
     );
   }
 
-  // Which bill the earned month comes off, in the coach's own terms.
-  const rewardCopy = isTrialing
+  // Which bill the earned month comes off, in the coach's own terms. Apple
+  // bills App Store subscribers, so theirs is saved as Pro time instead
+  // (supabase/sql/apple_referrals.sql).
+  const rewardCopy = paysThroughApple
+    ? "You pay through the App Store, so instead of a bill credit, each free month is saved: when your App Store subscription ends, Billio keeps you on Pro for that extra time."
+    : isTrialing
     ? "It comes off your first bill once your free trial ends — so your first paid month is $0."
     : hasSubscription
     ? "It comes off your next monthly bill automatically."

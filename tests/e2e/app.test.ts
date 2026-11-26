@@ -340,6 +340,25 @@ test("Settings: Show again replays the walkthroughs, starting on the Dashboard",
   assert.deepEqual(fake.rows("coaches")[0].tours_seen, []);
 });
 
+// ── Upgrade: Apple subscribers ──────────────────────────────────────────────
+
+test("Upgrade on the website: an App Store subscriber manages it with Apple, not Stripe", async () => {
+  const fake = seedWorld();
+  Object.assign(fake.rows("coaches")[0], {
+    plan: "pro",
+    billing_source: "apple",
+    subscription_status: "active",
+    subscription_period_end: "2026-11-14T10:00:00Z",
+    stripe_subscription_id: null,
+  });
+  app = await openApp(fake, "/upgrade");
+  const { page } = app;
+  await page.locator(".up-manage").waitFor();
+  assert.match(await page.locator(".up-manage").innerText(), /through the App Store/);
+  assert.equal(await page.getByRole("button", { name: "Cancel subscription" }).count(), 0);
+  assert.match(await page.locator(".up-already-pro").innerText(), /Renews in/);
+});
+
 // ── Shared helpers (student lookup, invoice cleanup, notifications) ─────────
 
 test("A new student typed into the lesson form is created once and reused after", async () => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { forgetPushToken } from "../../lib/push";
+import { forgetAppStoreUser } from "../../lib/appStoreBilling";
 import { resetTours } from "../../lib/tours";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { showError } from "../../lib/notify";
@@ -99,6 +100,7 @@ function DesktopLayout({ children }: Props) {
 
   const handleLogout = async () => {
     await forgetPushToken();
+    await forgetAppStoreUser();
     await supabase.auth.signOut();
     navigate("/login");
   };

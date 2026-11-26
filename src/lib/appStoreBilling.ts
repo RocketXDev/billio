@@ -1,0 +1,121 @@
+// Billio Pro through Apple in-app purchase (App Store app only), via
+// RevenueCat. The purchase itself happens on the phone; RevenueCat then calls
+// the revenuecat-webhook edge function, which sets coaches.plan etc. — the
+// database stays the one source of truth for Pro, on the web and in the app.
+//
+// RevenueCat setup this relies on:
+//   entitlement `pro`; offerings `default` (billio_pro_monthly_trial, 30-day
+//   free trial) and `no_trial` (billio_pro_monthly). The RevenueCat app user ID
+//   is the coach id, so webhook events say which coach they're about.
+//
+// The plugin is imported on first use, so the website never downloads it.
+// Never return the plugin object itself from an async function: Capacitor
+// plugins answer `.then`, which makes JavaScript treat them as promises.
+
+import { isNativeApp } from "./native";
+
+const apiKey: string = import.meta.env.VITE_REVENUECAT_IOS_KEY ?? "";
+const purchasesModule = () => import("@revenuecat/purchases-capacitor");
+
+export const appStoreBillingAvailable = isNativeApp && apiKey.startsWith("appl_");
+
+let configuredFor: string | null = null;
+
+/**
+ * Connects RevenueCat to this coach (once per sign-in). Returns the module
+ * (a plain object), never the plugin: an async function can't return a
+ * Capacitor plugin, because JavaScript would call its `.then`.
+ */
+async function ready(coachId: string) {
+  const rc = await purchasesModule();
+  if (configuredFor === coachId) return rc;
+  const { Purchases } = rc;
+  const { isConfigured } = await Purchases.isConfigured();
+  if (!isConfigured) await Purchases.configure({ apiKey, appUserID: coachId });
+  else await Purchases.logIn({ appUserID: coachId });
+  configuredFor = coachId;
+  return rc;
+}
+
+export type ProOffer = {
+  /** Apple's localized price, e.g. "$9.99". */
+  price: string;
+  /** e.g. "1 month free", when this coach gets the free trial. */
+  trial: string | null;
+  // The RevenueCat package to buy (kept opaque here).
+  pkg: unknown;
+};
+
+function describeTrial(intro: { price: number; periodNumberOfUnits?: number; periodUnit: string } | null) {
+  if (!intro || intro.price !== 0) return null;
+  const count = intro.periodNumberOfUnits ?? 1;
+  const unit = intro.periodUnit.toLowerCase().replace(/s$/, "");
+  return `${count} ${unit}${count === 1 ? "" : "s"} free`;
+}
+
+/**
+ * The monthly Pro package for this coach: with the free trial unless they've
+ * already had one (Stripe or Apple), so the trial is once per coach.
+ */
+export async function loadProOffer(coachId: string, trialUsed: boolean): Promise<ProOffer | null> {
+  const { Purchases } = await ready(coachId);
+  const offerings = await Purchases.getOfferings();
+  const offering = (trialUsed ? offerings.all["no_trial"] : offerings.all["default"]) ?? offerings.current;
+  const pkg = offering?.monthly ?? offering?.availablePackages[0];
+  if (!pkg) return null;
+  const product = pkg.product;
+  return {
+    price: product.priceString,
+    trial: trialUsed ? null : describeTrial(product.introPrice as never),
+    pkg,
+  };
+}
+
+export type PurchaseOutcome = "purchased" | "cancelled";
+
+/** Shows Apple's purchase sheet. Throws on real errors; cancelling isn't one. */
+export async function buyPro(coachId: string, offer: ProOffer): Promise<PurchaseOutcome> {
+  const { Purchases } = await ready(coachId);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await Purchases.purchasePackage({ aPackage: offer.pkg as any });
+    return "purchased";
+  } catch (error) {
+    if (isCancellation(error)) return "cancelled";
+    throw error;
+  }
+}
+
+/** "Restore Purchases": re-links an existing Apple subscription to this coach. */
+export async function restoreApplePurchases(coachId: string) {
+  const { Purchases } = await ready(coachId);
+  const { customerInfo } = await Purchases.restorePurchases();
+  return Boolean(customerInfo.entitlements.active["pro"]);
+}
+
+/** Apple's own subscription screen (change or cancel). */
+export function openAppleSubscriptions() {
+  window.open("https://apps.apple.com/account/subscriptions", "_blank");
+}
+
+/** Before signing out, so the next coach on this phone starts clean. */
+export async function forgetAppStoreUser() {
+  if (!appStoreBillingAvailable || !configuredFor) return;
+  try {
+    const { Purchases } = await purchasesModule();
+    await Purchases.logOut();
+  } catch {
+    // Already anonymous, or offline: the next sign-in logs in again anyway.
+  }
+  configuredFor = null;
+}
+
+function isCancellation(error: unknown) {
+  const e = error as { userCancelled?: boolean | null; code?: string | number; message?: string } | null;
+  return Boolean(
+    e?.userCancelled ||
+      e?.code === "1" ||
+      e?.code === 1 ||
+      /cancel/i.test(e?.message ?? ""),
+  );
+}

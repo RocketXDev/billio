@@ -1,5 +1,6 @@
 import { FaChartLine, FaClock, FaFilePdf, FaGoogle, FaRedoAlt, FaRobot, FaUserFriends } from "react-icons/fa";
 import type { useLessonTerm } from "../hooks/useLessonTerm";
+import { isNativeApp } from "./native";
 
 export interface DashboardTool {
   slug: string;
@@ -14,7 +15,7 @@ export interface DashboardTool {
 type LessonTerm = ReturnType<typeof useLessonTerm>;
 
 export function getDashboardTools(term: LessonTerm): DashboardTool[] {
-  return [
+  const tools: DashboardTool[] = [
     {
       slug: "recurring-lessons",
       icon: <FaRedoAlt />,
@@ -67,6 +68,9 @@ export function getDashboardTools(term: LessonTerm): DashboardTool[] {
       comingSoonReason: "Currently unavailable — pending Google approval.",
     },
   ];
+  // The App Store app leaves out "coming soon" tools: App Review rejects
+  // placeholders, and Google's sign-in doesn't work inside apps yet anyway.
+  return isNativeApp ? tools.filter((tool) => !tool.comingSoon) : tools;
 }
 
 export function getDashboardTool(slug: string, term: LessonTerm) {

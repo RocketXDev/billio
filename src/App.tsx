@@ -374,13 +374,13 @@ function App() {
 
       <Route
         path="/google-calendar"
-        element={
+        element={isNativeApp ? <Navigate to="/more" replace /> : (
           <ProtectedRoute>
             <DesktopLayout>
               <GoogleCalendar />
             </DesktopLayout>
           </ProtectedRoute>
-        }
+        )}
       />
 
       <Route 

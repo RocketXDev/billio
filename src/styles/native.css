@@ -1,0 +1,63 @@
+/* App Store app only. Every rule is scoped to html.native-app, which
+   src/lib/native.ts sets inside the app and never on the website. */
+
+html.native-app {
+  /* Height of the clock / Dynamic Island area at the top of the screen. */
+  --safe-top: env(safe-area-inset-top, 0px);
+}
+
+/* ── Keep content below the clock / Dynamic Island ─────────────────────────
+   The app draws edge to edge, so each page's topmost block gets extra space
+   inside its own background (no stripe of another colour above it).
+   A transparent top border adds that space on top of the block's existing
+   padding and shows the block's own background. Everything here uses
+   border-box, so full-height pages don't grow or start scrolling.
+   A new page whose top sits under the clock needs its top block added here. */
+html.native-app .mb-dashboard-header,
+html.native-app .lessons-body,
+html.native-app .students-body,
+html.native-app .invoices-body,
+html.native-app .profile-body,
+html.native-app .more-page,
+html.native-app .timer-page,
+html.native-app .ai-assistant-page,
+html.native-app .settings-header,
+html.native-app .up-header,
+html.native-app .ref-header,
+html.native-app .rl-header,
+html.native-app .ed-header,
+html.native-app .pdfinv-header,
+html.native-app .support-page,
+html.native-app .legal-page,
+html.native-app .mip-page,
+html.native-app .blog-header,
+html.native-app .about-header,
+/* Full-screen overlays: hamburger menu, notifications, first-time setup. */
+html.native-app .side-menu,
+html.native-app .notification-panel,
+html.native-app .onboarding-overlay {
+  border-top: var(--safe-top) solid transparent;
+}
+
+/* Bottom sheets and cards that can grow to almost the full screen height
+   (92-96vh): cap them so their top edge stays below the clock. */
+html.native-app .students-detail-sheet,
+html.native-app .invoices-add-sheet,
+html.native-app .invoices-add-sheet.student-picker-open,
+html.native-app .pdfinv-sheet {
+  max-height: calc(100vh - var(--safe-top) - 12px);
+}
+
+html.native-app .onboarding-card {
+  max-height: calc(100vh - var(--safe-top) - 40px);
+}
+
+/* Login, signup and password pages: the purple gradient would tile into a
+   border, so use padding (the block has none of its own). */
+html.native-app .mb {
+  padding-top: var(--safe-top);
+}
+
+html.native-app .ptr-wrap {
+  top: var(--safe-top);
+}

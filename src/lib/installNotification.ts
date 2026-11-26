@@ -1,6 +1,10 @@
 import { supabase } from "./supabaseClient";
+import { isNativeApp } from "./native";
 
 export async function createInstallNotification(profileId: string) {
+  // The App Store app is already installed.
+  if (isNativeApp) return;
+
   // Check if one already exists so we don't duplicate
   const { data: existing } = await supabase
     .from("notifications")

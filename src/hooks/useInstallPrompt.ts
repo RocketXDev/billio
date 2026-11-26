@@ -1,5 +1,6 @@
 // src/hooks/useInstallPrompt.ts
 import { useEffect, useState } from "react";
+import { isNativeApp } from "../lib/native";
 
 export type Platform = "ios" | "android" | "other";
 
@@ -21,7 +22,8 @@ export function useInstallPrompt() {
     const standalone =
       (window.navigator as any).standalone === true ||
       window.matchMedia("(display-mode: standalone)").matches;
-    setIsInstalled(standalone);
+    // The App Store app counts as installed, so it never shows the banner.
+    setIsInstalled(standalone || isNativeApp);
 
     // Check if user dismissed before
     const saved = localStorage.getItem("billio_install_dismissed");

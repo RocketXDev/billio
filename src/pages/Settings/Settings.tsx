@@ -12,6 +12,7 @@ import {
   FaCheck,
   FaChevronRight,
   FaWallet,
+  FaBell,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
@@ -20,6 +21,9 @@ import { showError, showWarning } from "../../lib/notify";
 import { hasPaymentOptions, normalizePaypalHandle, normalizeVenmoHandle, normalizeZelleContact, offeredPayment } from "../../lib/paymentOptions";
 import { connectStatusKey, fetchConnectStatus, paymentsEnabledFor, setCardPaymentsOn } from "../../lib/connect";
 import PaymentOptions from "../../components/PaymentOptions/PaymentOptions";
+import { isNativeApp } from "../../lib/native";
+import { canUseAppNotifications, enablePush, pushPermission, type PushPermission } from "../../lib/push";
+import { usePlan } from "../../hooks/usePlan";
 import "./Settings.css";
 
 const DURATION_OPTIONS = [30, 45, 60, 90, 120];
@@ -47,6 +51,26 @@ const CARD_SETUP = {
 
 export default function Settings() {
   const navigate = useNavigate();
+
+  // App Store app only: iPhone notifications. Re-checked when the coach comes
+  // back to the app, in case they changed it in iOS Settings.
+  const [pushState, setPushState] = useState<PushPermission | null>(null);
+  useEffect(() => {
+    if (!isNativeApp) return;
+    const check = () => pushPermission().then(setPushState).catch(() => setPushState("unsupported"));
+    check();
+    const onVisible = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+
+  async function turnOnPush() {
+    try {
+      setPushState(await enablePush());
+    } catch (error) {
+      showError("turn on notifications", error);
+    }
+  }
   const { coachId, identityLoading } = useCoachIdentity();
   const queryClient = useQueryClient();
 
@@ -120,6 +144,43 @@ export default function Settings() {
     enabled: !!coachId,
     retry: false,
   });
+
+  // How Billio's own notices reach the coach (App Store app only). The reminder
+  // channel is the same preferred_communication as Profile → Communication
+  // Preferences. push_payment_alerts comes from push_payment_alerts.sql; until
+  // that has run, only the reminder choice is shown.
+  const { isPro } = usePlan();
+  const { data: notifyData } = useQuery({
+    queryKey: ["coach-notification-settings", coachId],
+    queryFn: async () => {
+      const full = await supabase
+        .from("coaches")
+        .select("preferred_communication, push_payment_alerts")
+        .eq("id", coachId)
+        .single();
+      if (!full.error) return { ...full.data, alertsAvailable: true };
+      const basic = await supabase.from("coaches").select("preferred_communication").eq("id", coachId).single();
+      if (basic.error) throw basic.error;
+      return { preferred_communication: basic.data.preferred_communication, push_payment_alerts: true, alertsAvailable: false };
+    },
+    enabled: !!coachId && isNativeApp,
+    retry: false,
+  });
+  const [reminderChannel, setReminderChannel] = useState("email");
+  const [paymentAlerts, setPaymentAlerts] = useState(true);
+  useEffect(() => {
+    if (!notifyData) return;
+    setReminderChannel(notifyData.preferred_communication || "email");
+    setPaymentAlerts(notifyData.push_payment_alerts !== false);
+  }, [notifyData]);
+
+  async function chooseReminderChannel(choice: string) {
+    if (choice === "app") {
+      if (!(await canUseAppNotifications())) return;
+      setPushState("granted");
+    }
+    setReminderChannel(choice);
+  }
   const paymentUnavailable = !!paymentError;
 
   useEffect(() => {
@@ -262,6 +323,24 @@ export default function Settings() {
           return;
         }
         queryClient.invalidateQueries({ queryKey: ["coach-payment-details", coachId] });
+      }
+    }
+
+    if (isNativeApp && notifyData) {
+      const next: Record<string, unknown> = {};
+      if (reminderChannel !== (notifyData.preferred_communication || "email")) next.preferred_communication = reminderChannel;
+      if (notifyData.alertsAvailable && paymentAlerts !== (notifyData.push_payment_alerts !== false)) {
+        next.push_payment_alerts = paymentAlerts;
+      }
+      if (Object.keys(next).length) {
+        const { error: notifyError } = await supabase.from("coaches").update(next).eq("id", coachId);
+        if (notifyError) {
+          setSaving(false);
+          showError("save your notification settings", notifyError);
+          return;
+        }
+        queryClient.invalidateQueries({ queryKey: ["coach-notification-settings", coachId] });
+        queryClient.invalidateQueries({ queryKey: ["coach-profile", coachId] });
       }
     }
 
@@ -502,6 +581,69 @@ export default function Settings() {
             </div>
           </div>
         </section>
+
+        {/* ── Notifications (App Store app only) ── */}
+        {isNativeApp && pushState && pushState !== "unsupported" && (
+          <section className="settings-section">
+            <div className="settings-section-label">
+              <FaBell className="settings-section-icon" />
+              Notifications
+            </div>
+
+            <div className="settings-card">
+              {pushState !== "granted" && (
+                <div className="settings-pay-setup">
+                  <span className="settings-pay-switch-text">
+                    <strong>iPhone notifications {pushState === "denied" ? "off" : ""}</strong>
+                    <small>
+                      {pushState === "denied"
+                        ? "To turn them on, open the iPhone Settings app, then Billio, then Notifications."
+                        : "Allow Billio to send notifications to this iPhone."}
+                    </small>
+                  </span>
+                  {pushState === "prompt" && (
+                    <button type="button" className="settings-pay-setup-btn" onClick={turnOnPush}>
+                      Turn on
+                    </button>
+                  )}
+                </div>
+              )}
+              {(notifyData?.alertsAvailable ?? false) &&
+                methodSwitch(
+                  "Payments",
+                  "When a parent pays by card or taps I've paid.",
+                  paymentAlerts,
+                  setPaymentAlerts,
+                )}
+            </div>
+
+            {notifyData && (
+              <div className="settings-card" style={{ marginTop: 10 }}>
+                <div className="settings-row-label">Invoice reminders</div>
+                <p className="settings-row-note">
+                  When invoices are ready to review, and after automatic invoices go out.
+                </p>
+                <div className="settings-chip-group">
+                  {["app", "email", "text", "both"].map((choice) => {
+                    const locked = !isPro && (choice === "text" || choice === "both");
+                    const label = choice === "app" ? "App" : choice === "email" ? "Email" : choice === "text" ? "Text" : "Both";
+                    return (
+                      <button
+                        key={choice}
+                        type="button"
+                        className={`settings-chip${reminderChannel === choice ? " active" : ""}`}
+                        disabled={locked}
+                        onClick={() => chooseReminderChannel(choice)}
+                      >
+                        {locked ? `${label} · Pro` : label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* ── Getting paid (optional) ── */}
         <section className="settings-section">

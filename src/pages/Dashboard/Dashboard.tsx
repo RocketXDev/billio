@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import { canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
 import { showError, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId } from "../../lib/students";
 import { normalizeVenmoHandle, normalizeZelleContact } from "../../lib/paymentOptions";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
-import { deleteNotification, markNotificationRead, notificationLink } from "../../lib/notifications";
+import { createNotificationOnce, deleteNotification, dismissNotificationsOfType, markNotificationRead, notificationLink, visibleNotifications } from "../../lib/notifications";
 import { fetchAllRows } from "../../lib/fetchAllRows";
 import { currentWeekBounds, lessonRangeQuery } from "../../lib/lessonRange";
 import {
@@ -466,31 +467,6 @@ function Dashboard() {
       // Create install prompt notification once
       await createInstallNotification(profileData.id);
 
-      // Create onboarding notification only once
-      const { error: onboardingNotificationError } = await supabase
-        .from("notifications")
-        .upsert(
-          {
-            profile_id: profileData.id,
-            title: "Finish setting up Billio",
-            message:
-              "Complete your coach setup so Billio can calculate lesson rates and billing correctly.",
-            type: "onboarding",
-            is_read: false,
-          },
-          {
-            onConflict: "profile_id,type",
-            ignoreDuplicates: true,
-          }
-        );
-
-      if (onboardingNotificationError) {
-        console.log(
-          "Onboarding notification error:",
-          onboardingNotificationError
-        );
-      }
-
       // Load notifications
       const { data: notificationData, error: notificationError } = await supabase
         .from("notifications")
@@ -502,12 +478,14 @@ function Dashboard() {
         console.log("Notification load error:", notificationError);
       }
 
-      let loadedNotifications = notificationData || [];
+      let loadedNotifications = visibleNotifications(notificationData || []);
 
       const tutorialResetNotificationDeleted =
         localStorage.getItem("billio_tutorial_reset_notification_deleted") === "1";
 
-      const hasTutorialResetNotification = loadedNotifications.some(
+      // Checked on every row, dismissed ones included: a dismissed row means the
+      // coach deleted it, so it must not be created again.
+      const hasTutorialResetNotification = (notificationData || []).some(
         (notification) => notification.type === "tutorial_reset"
       );
 
@@ -589,13 +567,27 @@ function Dashboard() {
 
           if (!coachData.setup_completed) {
             setShowOnboarding(true);
+
+            // Setup reminder in the bell, once (never re-created after the
+            // coach deletes it).
+            const { created: onboardingNotification, error: onboardingNotificationError } =
+              await createNotificationOnce({
+                profile_id: profileData.id,
+                title: "Finish setting up Billio",
+                message:
+                  "Complete your coach setup so Billio can calculate lesson rates and billing correctly.",
+                type: "onboarding",
+              });
+            if (onboardingNotificationError) {
+              console.log("Onboarding notification error:", onboardingNotificationError);
+            }
+            if (onboardingNotification) {
+              setNotifications((prev) => [onboardingNotification, ...prev]);
+            }
           } else {
-            // cleanup onboarding notification if setup already completed
-            await supabase
-              .from("notifications")
-              .delete()
-              .eq("profile_id", profileData.id)
-              .eq("type", "onboarding");
+            // Setup is done: hide the setup reminder. Dismissing keeps the row,
+            // so the "create it once" upsert above doesn't add it back.
+            await dismissNotificationsOfType(profileData.id, "onboarding");
 
             // remove locally too
             setNotifications((prev) =>
@@ -632,21 +624,13 @@ function Dashboard() {
               day: "numeric",
             });
 
-            const { data: expiringNotification, error: expiringNotificationError } =
-              await supabase
-                .from("notifications")
-                .upsert(
-                  {
-                    profile_id: profileData.id,
-                    title: "Your Pro access ends soon",
-                    message: `Your Pro access ends on ${expiryLabel}. Visit the Upgrade page to keep your Pro features.`,
-                    type: "subscription_expiring",
-                    is_read: false,
-                  },
-                  { onConflict: "profile_id,type", ignoreDuplicates: true }
-                )
-                .select()
-                .maybeSingle();
+            const { created: expiringNotification, error: expiringNotificationError } =
+              await createNotificationOnce({
+                profile_id: profileData.id,
+                title: "Your Pro access ends soon",
+                message: `Your Pro access ends on ${expiryLabel}. Visit the Upgrade page to keep your Pro features.`,
+                type: "subscription_expiring",
+              });
 
             if (expiringNotificationError) {
               console.log(
@@ -659,7 +643,7 @@ function Dashboard() {
               setNotifications((prev) => [expiringNotification, ...prev]);
             }
           } else if (
-            loadedNotifications.some((n) => n.type === "subscription_expiring")
+            (notificationData || []).some((n) => n.type === "subscription_expiring")
           ) {
             // No longer applicable (renewed, converted, downgraded, or past
             // the window) — clear the stale heads-up.
@@ -683,6 +667,7 @@ function Dashboard() {
   },[]);
 
   async function handleLogout() {
+    await forgetPushToken();
     await supabase.auth.signOut();
     window.location.href = "/login";
   }
@@ -815,6 +800,9 @@ function Dashboard() {
     );
 
     queryClient.invalidateQueries({ queryKey: ["coach-rates", coachId] });
+    // The notification choice also shows in Profile and Settings → Notifications.
+    queryClient.invalidateQueries({ queryKey: ["coach-profile", coachId] });
+    queryClient.invalidateQueries({ queryKey: ["coach-notification-settings", coachId] });
     setShowOnboarding(false);
   }
 
@@ -1870,17 +1858,21 @@ function Dashboard() {
                 </p>
 
                 <div className="onboarding-choice-group">
-                  {["email", "text", "both"].map((choice) => {
+                  {communicationChoices(preferredCommunication).map((choice) => {
                     const isLocked = !isPro && (choice === "text" || choice === "both");
                     return (
                       <div key={choice} className="lock-wrapper">
                         <button
                           type="button"
                           className={`onboarding-choice ${preferredCommunication === choice ? "active" : ""}${isLocked ? " pro-locked-choice" : ""}`}
-                          onClick={() => !isLocked && setPreferredCommunication(choice)}
+                          onClick={async () => {
+                            if (isLocked) return;
+                            if (choice === "app" && !(await canUseAppNotifications())) return;
+                            setPreferredCommunication(choice);
+                          }}
                           disabled={isLocked}
                         >
-                          {choice === "email" ? "Email" : choice === "text" ? "Text Message" : "Email + Text"}
+                          {choice === "email" ? "Email" : choice === "text" ? "Text Message" : choice === "both" ? "Email + Text" : "App Notifications"}
                         </button>
                         {isLocked && (
                           <span className="pro-only-bubble">

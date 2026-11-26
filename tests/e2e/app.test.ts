@@ -392,14 +392,23 @@ test("Deleting the 'complete tutorials' notification on desktop keeps it deleted
   const { page } = app;
   await page.locator(".desktop-bell-btn").click();
   await page.locator(".desktop-notif-item", { hasText: "Complete tutorials again" }).locator(".desktop-notif-delete").click();
-  await waitFor(() => fake.rows("notifications").length === 0, "notification deleted");
+  // "Delete" hides it but keeps the row, so it can't come back on another device.
+  await waitFor(() => !!fake.rows("notifications").find((n) => n.id === "notif-tutorial")?.dismissed_at, "notification dismissed");
 
-  await app.goto("/dashboard");
-  await page.getByText("Welcome back").waitFor();
-  await page.waitForTimeout(500);
+  // Even with this browser's "deleted" flag gone (another device, cleared data).
+  await app.close();
+  app = await openApp(fake, "/dashboard", { storage: { billio_tutorial_reset_notification_deleted: null } });
+  await app.page.getByText("Welcome back").waitFor();
+  await app.page.waitForTimeout(500);
   assert.equal(
-    fake.rows("notifications").filter((n) => n.type === "tutorial_reset").length, 0,
+    fake.rows("notifications").filter((n) => n.type === "tutorial_reset").length, 1,
     "the Dashboard did not re-create it"
+  );
+  await app.page.locator(".desktop-bell-btn").click();
+  await app.page.waitForTimeout(300);
+  assert.equal(
+    await app.page.locator(".desktop-notif-item", { hasText: "Complete tutorials again" }).count(), 0,
+    "a dismissed notification isn't shown"
   );
 });
 
@@ -409,7 +418,7 @@ test("A notification delete the database silently blocks shows an error instead 
     id: "notif-blocked", profile_id: "profile-1", type: "tutorial_reset", title: "Complete tutorials again",
     message: "Tap here to reset the walkthroughs.", is_read: false, created_at: "2026-10-10T12:00:00Z",
   });
-  fake.silentlyBlocked.add("DELETE notifications"); // RLS without a DELETE policy
+  fake.silentlyBlocked.add("PATCH notifications"); // RLS without an UPDATE policy
   app = await openApp(fake, "/lessons");
   const { page } = app;
   await page.locator(".desktop-bell-btn").click();

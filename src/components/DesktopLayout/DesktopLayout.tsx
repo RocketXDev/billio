@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { forgetPushToken } from "../../lib/push";
 import { showError } from "../../lib/notify";
-import { deleteNotification, markNotificationRead, notificationLink } from "../../lib/notifications";
+import { deleteNotification, markNotificationRead, notificationLink, visibleNotifications } from "../../lib/notifications";
 import "./DesktopLayout.css";
 import { PullToRefresh } from "../PullToRefresh/PullToRefresh";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
@@ -88,12 +89,13 @@ function DesktopLayout({ children }: Props) {
         .eq("profile_id", profile.id)
         .order("created_at", { ascending: false });
 
-      if (notifData) setNotifications(notifData);
+      if (notifData) setNotifications(visibleNotifications(notifData));
     }
     load();
   }, []);
 
   const handleLogout = async () => {
+    await forgetPushToken();
     await supabase.auth.signOut();
     navigate("/login");
   };

@@ -1,4 +1,5 @@
 import { supabase } from "./supabaseClient";
+import { linkOrigin } from "./native";
 
 // Kept in sync with `v_per_reward` in supabase/sql/referral_program.sql — the
 // database is the authority (get_referral_summary returns the real number),
@@ -91,7 +92,8 @@ export function clearStoredReferralCode() {
 }
 
 export function buildReferralLink(code: string) {
-  return `${window.location.origin}/signup?ref=${encodeURIComponent(code)}`;
+  // linkOrigin(): the website address, also inside the App Store app.
+  return `${linkOrigin()}/signup?ref=${encodeURIComponent(code)}`;
 }
 
 // Outcomes there's no point retrying: either it worked, or it never will for

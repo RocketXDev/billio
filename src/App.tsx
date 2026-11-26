@@ -1,10 +1,13 @@
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, useNavigate, Navigate } from "react-router-dom";
 import { Suspense, useEffect, useRef } from "react";
 import ProtectedRoute from './pages/ProtectedRoute/ProtectedRoute';
 import LandingPage from "./pages/LandingPage/LandingPage";
 import DesktopLayout from "./components/DesktopLayout/DesktopLayout";
 import { captureReferralCode } from "./lib/referral";
 import { lazyPage } from "./lib/lazyPage";
+import { isNativeApp } from "./lib/native";
+import { startPush } from "./lib/push";
+import { supabase } from "./lib/supabaseClient";
 
 // The landing page ships in the main bundle (first thing visitors see);
 // every other page downloads on first visit (see lib/lazyPage).
@@ -90,6 +93,20 @@ const PAGE_META: Record<string, { title: string; description: string }> = {
 
 function App() {
   const location = useLocation();
+  const navigate = useNavigate();
+
+  // App Store app: push notifications for whoever is signed in (no-op on the web).
+  useEffect(() => {
+    if (!isNativeApp) return;
+    const begin = () => startPush((path) => navigate(path)).catch((err) => console.warn("Push setup failed:", err));
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) begin();
+    });
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN") begin();
+    });
+    return () => data.subscription.unsubscribe();
+  }, [navigate]);
 
   // Captured once, on the very first render, before any effect below has a
   // chance to overwrite them — these are index.html's original tags, used
@@ -196,7 +213,9 @@ function App() {
   return (
     <Suspense fallback={<div className="route-loading" aria-busy="true" />}>
     <Routes>
-      <Route path="/" element={<LandingPage />} />
+      {/* The App Store app skips the marketing page: /app sends the coach
+          to the dashboard, or to login when signed out. */}
+      <Route path="/" element={isNativeApp ? <Navigate to="/app" replace /> : <LandingPage />} />
       <Route path="/login" element={<Login />} />
       <Route path="/signup" element={<Signup />} />
       <Route path="/email-confirmed" element={<EmailConfirmed />} />

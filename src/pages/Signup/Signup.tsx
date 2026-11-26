@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FaEye, FaEyeSlash, FaCheckCircle, FaGift, FaTimesCircle } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { linkOrigin } from "../../lib/native";
 import { PROFESSIONS } from "../../lib/professions";
 import {
     clearStoredReferralCode,
@@ -86,7 +87,7 @@ function Signup() {
             email,
             password,
             options: {
-            emailRedirectTo: `${window.location.origin}/email-confirmed`,
+            emailRedirectTo: `${linkOrigin()}/email-confirmed`,
             data: {
                 full_name: fullName,
                 role: "coach",

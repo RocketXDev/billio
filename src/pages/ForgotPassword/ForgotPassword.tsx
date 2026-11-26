@@ -2,6 +2,7 @@ import '../Login/Login.css';
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { linkOrigin } from "../../lib/native";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -15,7 +16,7 @@ function ForgotPassword() {
     setMessage("");
 
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/update-password`,
+      redirectTo: `${linkOrigin()}/update-password`,
     });
 
     if (error) {

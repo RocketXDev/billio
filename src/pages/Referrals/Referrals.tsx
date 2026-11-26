@@ -18,6 +18,7 @@ import {
 import { supabase } from "../../lib/supabaseClient";
 import { useReferrals, applyReferralRewards } from "../../hooks/useReferrals";
 import { buildReferralLink } from "../../lib/referral";
+import { isNativeApp, shareText } from "../../lib/native";
 import "./Referrals.css";
 
 function Referrals() {
@@ -96,13 +97,21 @@ function Referrals() {
 
   async function handleShare() {
     if (!link) return;
-    if (navigator.share) {
+    const message = {
+      title: "Billio",
+      text: "I use Billio to schedule lessons and send invoices — it's saved me hours of admin. Start with a free 30-day Pro trial:",
+      url: link,
+    };
+    if (isNativeApp) {
       try {
-        await navigator.share({
-          title: "Billio",
-          text: "I use Billio to schedule lessons and send invoices — it's saved me hours of admin. Start with a free 30-day Pro trial:",
-          url: link,
-        });
+        await shareText(message);
+        return;
+      } catch {
+        // Fall through to copying the link, as on the web.
+      }
+    } else if (navigator.share) {
+      try {
+        await navigator.share(message);
         return;
       } catch {
         // Share sheet dismissed — nothing to report.

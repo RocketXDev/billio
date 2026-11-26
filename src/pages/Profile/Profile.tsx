@@ -13,6 +13,8 @@ import {
   FaLock,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { canUseAppNotifications, communicationChoices } from "../../lib/push";
+import { isNativeApp } from "../../lib/native";
 import { showError } from "../../lib/notify";
 import Cropper from "react-easy-crop";
 import { usePlan } from "../../hooks/usePlan";
@@ -140,6 +142,8 @@ function Profile() {
       }
 
       queryClient.invalidateQueries({ queryKey: ["coach-profile", coachId] });
+      // Settings → Notifications (app) shows the same preferred_communication.
+      queryClient.invalidateQueries({ queryKey: ["coach-notification-settings", coachId] });
     } finally {
       setIsSubmitting(false);
     }
@@ -515,17 +519,21 @@ function Profile() {
             <section className="profile-section-card">
               <h3>Communication Preferences</h3>
               <div className="profile-choice-group">
-                {["email", "text", "both"].map((choice) => {
+                {communicationChoices(preferredCommunication).map((choice) => {
                   const isLocked = !isPro && (choice === "text" || choice === "both");
                   return (
                     <div key={choice} className="lock-wrapper">
                       <button
                         type="button"
                         className={`profile-choice ${preferredCommunication === choice ? "active" : ""}${isLocked ? " pro-locked-choice" : ""}`}
-                        onClick={() => !isLocked && setPreferredCommunication(choice)}
-                        disabled={isLocked}
+                        onClick={async () => {
+                          if (isLocked) return;
+                          if (choice === "app" && !(await canUseAppNotifications())) return;
+                          setPreferredCommunication(choice);
+                        }}
+                        disabled={isLocked || (choice === "app" && !isNativeApp)}
                       >
-                        {choice === "email" ? "Email" : choice === "text" ? "Text" : "Both"}
+                        {choice === "email" ? "Email" : choice === "text" ? "Text" : choice === "both" ? "Both" : isNativeApp ? "App notifications" : "iPhone app notifications"}
                       </button>
                       {isLocked && (
                         <span className="pro-only-bubble">

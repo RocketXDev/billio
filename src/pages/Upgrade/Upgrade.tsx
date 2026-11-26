@@ -6,6 +6,7 @@ import { showError, showErrorMessage } from "../../lib/notify";
 import { usePlan } from "../../hooks/usePlan";
 import { applyReferralRewards } from "../../hooks/useReferrals";
 import { REFERRALS_PER_REWARD } from "../../lib/referral";
+import { isNativeApp } from "../../lib/native";
 import {
   FaCrown,
   FaCheck,
@@ -328,8 +329,16 @@ function Upgrade() {
           <FaChevronRight className="ref-promo-arrow" />
         </Link>
 
+        {/* App Store app: no Stripe Checkout (Apple requires its own in-app
+            purchase, which replaces this note in a later stage). */}
+        {!isPro && isNativeApp && (
+          <div className="up-cta">
+            <p className="up-disclaimer">Upgrading to Pro inside the app is coming soon.</p>
+          </div>
+        )}
+
         {/* CTA */}
-        {!isPro && (
+        {!isPro && !isNativeApp && (
           <div className="up-cta">
             {error && <div className="up-error">{error}</div>}
 

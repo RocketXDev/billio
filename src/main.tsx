@@ -11,9 +11,11 @@ import './styles/pageStyles'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import { installGlobalErrorHandlers } from './lib/globalErrors'
+import { setUpNativeShell } from './lib/native'
 import NoticeHost from './components/NoticeHost/NoticeHost'
 
 installGlobalErrorHandlers()
+setUpNativeShell()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

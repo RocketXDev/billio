@@ -51,9 +51,9 @@ export default function ExportRecordsDialog({ coachId, term, onClose }: {
       }
       const slug = term.lowerPlural.replace(/[^a-z0-9]+/gi, "-");
       if (kind === "lessons") {
-        downloadCsv(`billio-${slug}-${range.label}.csv`, buildLessonsCsv(lessons, term, groupTitles));
+        await downloadCsv(`billio-${slug}-${range.label}.csv`, buildLessonsCsv(lessons, term, groupTitles));
       } else {
-        downloadCsv(`billio-monthly-summary-${range.label}.csv`, buildMonthlySummaryCsv(lessons, term, range.from, range.to));
+        await downloadCsv(`billio-monthly-summary-${range.label}.csv`, buildMonthlySummaryCsv(lessons, term, range.from, range.to));
       }
     } catch (error) {
       showError("export your records", error);

@@ -1,5 +1,6 @@
 import { supabase } from "./supabaseClient";
 import { fetchAllRows } from "./fetchAllRows";
+import { isNativeApp, shareFile } from "./native";
 
 // Spreadsheet (CSV) export of a coach's lessons and earnings for a date
 // range — opened in Excel, Numbers or Google Sheets.
@@ -206,7 +207,10 @@ export async function fetchLessonsForExport(coachId: string, from: string, to: s
   return { lessons, groupTitles };
 }
 
-export function downloadCsv(filename: string, csv: string) {
+// In the App Store app, files go to the iOS share sheet instead (WKWebView
+// ignores <a download>).
+export async function downloadCsv(filename: string, csv: string) {
+  if (isNativeApp) return shareFile(filename, csv);
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;

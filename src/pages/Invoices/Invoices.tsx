@@ -22,6 +22,7 @@ import {
 import { IoShareOutline } from "react-icons/io5";
 import { supabase } from "../../lib/supabaseClient";
 import { showError } from "../../lib/notify";
+import { isNativeApp, shareText } from "../../lib/native";
 import { invoiceStatusFromLessons } from "../../lib/invoiceSync";
 import { fetchAllRows } from "../../lib/fetchAllRows";
 import { usePlan } from "../../hooks/usePlan";
@@ -1492,6 +1493,11 @@ function Invoices() {
         !error && data ? data.map((row: any) => row.lessons).filter(Boolean) : [];
 
       const text = buildInvoiceShareText(invoice, lessons);
+
+      if (isNativeApp) {
+        await shareText({ text }).catch((shareErr) => showError("share this invoice", shareErr));
+        return;
+      }
 
       if (navigator.share) {
         try {

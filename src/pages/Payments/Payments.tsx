@@ -152,7 +152,7 @@ export default function Payments() {
   async function exportCardPayments() {
     setExporting(true);
     try {
-      downloadCsv("billio-card-payments.csv", buildCardPaymentsCsv(await fetchCardPaymentsForExport(coachId, livemode)));
+      await downloadCsv("billio-card-payments.csv", buildCardPaymentsCsv(await fetchCardPaymentsForExport(coachId, livemode)));
     } catch (error) {
       showError("export your card payments", error);
     } finally {

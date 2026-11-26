@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -25,6 +25,8 @@ import { usePlan } from "../../hooks/usePlan";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { parseCsv, mapCsvHeaders, rowsToStudentRecords, type ParsedStudentRow } from "../../lib/studentCsv";
+import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
+import { useFirstVisitTour } from "../../lib/tours";
 import "./Students.css"
 
 type CsvPreviewRow = ParsedStudentRow & { status: "new" | "duplicate" | "limit" };
@@ -97,17 +99,6 @@ function Students() {
   const [showStudentLimitModal, setShowStudentLimitModal] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  // Tutorial
-  const [showStudentsTutorial, setShowStudentsTutorial] = useState(false);
-  const [studentsTutorialStep, setStudentsTutorialStep] = useState(0);
-  const addStudentBtnRef = useRef<HTMLButtonElement>(null);
-  const [studentsSpotlightRect, setStudentsSpotlightRect] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
-
   // Lesson filter states
   const [filterStatus, setFilterStatus] = useState<string>("all");
   const [filterRange, setFilterRange] = useState<string>("all");
@@ -150,61 +141,20 @@ function Students() {
   // before students actually arrive.
   const loading = identityLoading || !coachId || studentsLoading || studentsData === undefined;
 
-  useEffect(() => {
-    if (!loading) {
-      const seen = localStorage.getItem("billio_students_tutorial_seen");
-
-      if (!seen) {
-        setTimeout(() => setShowStudentsTutorial(true), 500);
-      }
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    function updateStudentsSpotlight() {
-      if (
-        showStudentsTutorial &&
-        studentsTutorialStep === 1 &&
-        addStudentBtnRef.current
-      ) {
-        const rect = addStudentBtnRef.current.getBoundingClientRect();
-
-        setStudentsSpotlightRect({
-          top: rect.top - 9,
-          left: rect.left - 9,
-          width: rect.width + 18,
-          height: rect.height + 18,
-        });
-      } else {
-        setStudentsSpotlightRect(null);
-      }
-    }
-
-    updateStudentsSpotlight();
-
-    window.addEventListener("resize", updateStudentsSpotlight);
-    window.addEventListener("scroll", updateStudentsSpotlight, true);
-
-    return () => {
-      window.removeEventListener("resize", updateStudentsSpotlight);
-      window.removeEventListener("scroll", updateStudentsSpotlight, true);
-    };
-  }, [showStudentsTutorial, studentsTutorialStep]);
-
-  function dismissStudentsTutorial() {
-    localStorage.setItem("billio_students_tutorial_seen", "1");
-    setShowStudentsTutorial(false);
-    setStudentsTutorialStep(0);
-    setStudentsSpotlightRect(null);
-  }
-
-  function advanceStudentsTutorial() {
-    if (studentsTutorialStep < 3) {
-      setStudentsTutorialStep((prev) => prev + 1);
-    } else {
-      dismissStudentsTutorial();
-    }
-  }
+  // First-visit walkthrough (components/PageTour, lib/tours.ts).
+  const studentsTour = useFirstVisitTour("students", !loading);
+  const studentsTourSteps: TourStep[] = [
+    {
+      target: '[data-tour="students-add"]',
+      title: "Add students",
+      text: "One at a time, or import a list with the upload icon.",
+    },
+    {
+      target: '[data-tour="students-row"]',
+      title: "Everything about a student",
+      text: "Tap a student for contact info, lessons and invoices.",
+    },
+  ];
 
   async function handleCreateStudent(e: any) {
     e.preventDefault();
@@ -1081,8 +1031,6 @@ function Students() {
                   className="students-import-btn"
                   title="Import students from CSV"
                   onClick={() => {
-                    if (showStudentsTutorial) return;
-
                     if (!isPro && activeStudents.length >= 5) {
                       setShowStudentLimitModal(true);
                     } else {
@@ -1094,13 +1042,10 @@ function Students() {
                 </button>
 
                 <button
-                  ref={addStudentBtnRef}
                   type="button"
-                  aria-disabled={showStudentsTutorial}
-                  className={`students-add-btn${!isPro && activeStudents.length >= 5 ? " students-add-btn-dimmed" : ""}${showStudentsTutorial && studentsTutorialStep === 1 ? " students-tutorial-highlighted" : ""}`}
+                  data-tour="students-add"
+                  className={`students-add-btn${!isPro && activeStudents.length >= 5 ? " students-add-btn-dimmed" : ""}`}
                   onClick={() => {
-                    if (showStudentsTutorial) return;
-
                     if (!isPro && activeStudents.length >= 5) {
                       setShowStudentLimitModal(true);
                     } else {
@@ -1197,7 +1142,7 @@ function Students() {
                     const student = link.students;
 
                     return (
-                      <div key={link.student_id} className="students-row" onClick={() => openStudentDetails(link)}>
+                      <div key={link.student_id} className="students-row" data-tour="students-row" onClick={() => openStudentDetails(link)}>
                         <div className="students-avatar">
                           {student?.student_name
                             ? student.student_name.charAt(0).toUpperCase()
@@ -2576,128 +2521,7 @@ function Students() {
       )}
 
 
-      {showStudentsTutorial && (
-        <>
-          <div
-            className="students-tutorial-overlay"
-            style={studentsTutorialStep === 1 ? { background: "transparent" } : undefined}
-            onClick={studentsTutorialStep === 1 ? dismissStudentsTutorial : undefined}
-          />
-
-          {studentsTutorialStep === 1 && studentsSpotlightRect && (
-            <div
-              className="students-tutorial-spotlight"
-              style={{
-                top: studentsSpotlightRect.top,
-                left: studentsSpotlightRect.left,
-                width: studentsSpotlightRect.width,
-                height: studentsSpotlightRect.height,
-              }}
-            />
-          )}
-
-          <div className={`students-tutorial-card${studentsTutorialStep === 1 ? " students-tutorial-card-bottom" : ""}`}>
-            {studentsTutorialStep === 0 && (
-              <>
-                <div className="students-tutorial-icon-wrap">👥</div>
-                <h2 className="students-tutorial-title">Welcome to Students</h2>
-                <p className="students-tutorial-text">
-                  This page keeps your active and archived students organized in one place.
-                  Track contact and parent info, billing preferences, and each student's full
-                  lesson and invoice history — archive anytime without losing it.
-                </p>
-                <div className="students-tutorial-dots">
-                  <span className="students-tutorial-dot students-tutorial-dot-active" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                </div>
-                <button className="students-tutorial-btn-primary" onClick={advanceStudentsTutorial}>
-                  Next →
-                </button>
-                <button className="students-tutorial-btn-skip" onClick={dismissStudentsTutorial}>
-                  Skip tutorial
-                </button>
-              </>
-            )}
-
-            {studentsTutorialStep === 1 && (
-              <>
-                <div className="students-tutorial-arrow-label">
-                  <span className="students-tutorial-arrow-up">↗</span>
-                  <span>Tap this icon later</span>
-                </div>
-                <h2 className="students-tutorial-title">Add a student</h2>
-                <p className="students-tutorial-text">
-                  Use the <strong>+ button</strong> to add one student, or the upload icon next
-                  to it to import a whole roster from a CSV file. Free plans can keep up to 5
-                  active students; Pro is unlimited.
-                </p>
-                <div className="students-tutorial-dots">
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot students-tutorial-dot-active" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                </div>
-                <button className="students-tutorial-btn-primary" onClick={advanceStudentsTutorial}>
-                  Next →
-                </button>
-                <button className="students-tutorial-btn-skip" onClick={dismissStudentsTutorial}>
-                  Skip tutorial
-                </button>
-              </>
-            )}
-
-            {studentsTutorialStep === 2 && (
-              <>
-                <div className="students-tutorial-icon-wrap">📋</div>
-                <h2 className="students-tutorial-title">Student list</h2>
-                <p className="students-tutorial-text">
-                  Your active students appear at the top — tap a row to open their detail sheet
-                  with lesson and invoice history, or tap the edit icon to update contact and
-                  billing info.
-                </p>
-                <div className="students-tutorial-dots">
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot students-tutorial-dot-active" />
-                  <span className="students-tutorial-dot" />
-                </div>
-                <button className="students-tutorial-btn-primary" onClick={advanceStudentsTutorial}>
-                  Next →
-                </button>
-                <button className="students-tutorial-btn-skip" onClick={dismissStudentsTutorial}>
-                  Skip tutorial
-                </button>
-              </>
-            )}
-
-            {studentsTutorialStep === 3 && (
-              <>
-                <div className="students-tutorial-icon-wrap">🗂️</div>
-                <h2 className="students-tutorial-title">Archived students</h2>
-                <p className="students-tutorial-text">
-                  Archive students you no longer teach to keep your active list clean while
-                  preserving their history. Restore an archived student anytime, or permanently
-                  delete one once it's archived.
-                </p>
-                <div className="students-tutorial-dots">
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot" />
-                  <span className="students-tutorial-dot students-tutorial-dot-active" />
-                </div>
-                <button className="students-tutorial-btn-primary" onClick={advanceStudentsTutorial}>
-                  Finish
-                </button>
-                <button className="students-tutorial-btn-skip" onClick={dismissStudentsTutorial}>
-                  Skip tutorial
-                </button>
-              </>
-            )}
-          </div>
-        </>
-      )}
+      {studentsTour.open && <PageTour steps={studentsTourSteps} onDone={studentsTour.finish} />}
     </div>
   );
 }

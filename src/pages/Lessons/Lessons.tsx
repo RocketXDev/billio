@@ -30,6 +30,8 @@ import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useSettings } from "../../hooks/useSettings";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { timezoneLabel } from "../../lib/timezones";
+import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
+import { useFirstVisitTour } from "../../lib/tours";
 import "./Lessons.css"
 import "../RecurringLessons/RecurringLessons.css"
 
@@ -193,20 +195,6 @@ function Lessons() {
   const [groupSessionToDelete, setGroupSessionToDelete] = useState<any[] | null>(null);
   const [isDeletingGroupSession, setIsDeletingGroupSession] = useState(false);
 
-  // Lessons tutorial
-  const [showLessonsTutorial, setShowLessonsTutorial] = useState(false);
-  const [lessonTutorialStep, setLessonTutorialStep] = useState(0);
-  const [lessonSpotlightRect, setLessonSpotlightRect] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const [lessonTutorialCardPosition, setLessonTutorialCardPosition] =
-    useState<"top" | "bottom">("bottom");
-
-  const lessonsViewToggleRef = useRef<HTMLDivElement>(null);
-  const calendarDetailRef = useRef<HTMLElement>(null);
   const listViewRef = useRef<HTMLDivElement>(null);
 
 
@@ -423,98 +411,8 @@ function Lessons() {
   // before lessons actually arrive.
   const loading = identityLoading || !coachId || !lessonsLoadedOnce;
 
-  useEffect(() => {
-    if (!loading) {
-      const seen = localStorage.getItem("billio_lessons_tutorial_seen");
-
-      if (!seen) {
-        setTimeout(() => setShowLessonsTutorial(true), 500);
-      }
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    if (!showLessonsTutorial) return;
-
-    if (lessonTutorialStep >= 1 && lessonTutorialStep <= 3 && viewMode !== "calendar") {
-      setViewMode("calendar");
-    }
-
-    if (lessonTutorialStep === 4 && viewMode !== "list") {
-      setViewMode("list");
-    }
-  }, [showLessonsTutorial, lessonTutorialStep, viewMode]);
-
-  useEffect(() => {
-    if (!showLessonsTutorial) {
-      setLessonSpotlightRect(null);
-      return;
-    }
-
-    function getTargetElement() {
-      if (lessonTutorialStep === 1) return lessonsViewToggleRef.current;
-      if (lessonTutorialStep === 2) return null;
-      if (lessonTutorialStep === 3) return calendarDetailRef.current;
-      if (lessonTutorialStep === 4) return lessonsViewToggleRef.current;
-      return null;
-    }
-
-    const timeout = window.setTimeout(() => {
-      const element = getTargetElement();
-
-      if (!element) {
-        setLessonSpotlightRect(null);
-        setLessonTutorialCardPosition("bottom");
-        return;
-      }
-
-      element.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-
-      window.setTimeout(() => {
-        const rect = element.getBoundingClientRect();
-
-        setLessonSpotlightRect({
-          top: Math.max(10, rect.top - 10),
-          left: Math.max(10, rect.left - 10),
-          width: Math.min(window.innerWidth - 20, rect.width + 20),
-          height: rect.height + 20,
-        });
-
-        setLessonTutorialCardPosition(
-          rect.top < window.innerHeight / 2 ? "bottom" : "top"
-        );
-      }, 260);
-    }, 80);
-
-    function handleResize() {
-      const element = getTargetElement();
-
-      if (!element) return;
-
-      const rect = element.getBoundingClientRect();
-
-      setLessonSpotlightRect({
-        top: Math.max(10, rect.top - 10),
-        left: Math.max(10, rect.left - 10),
-        width: Math.min(window.innerWidth - 20, rect.width + 20),
-        height: rect.height + 20,
-      });
-
-      setLessonTutorialCardPosition(
-        rect.top < window.innerHeight / 2 ? "bottom" : "top"
-      );
-    }
-
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      window.clearTimeout(timeout);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, [showLessonsTutorial, lessonTutorialStep, viewMode, lessons.length]);
+  // First-visit walkthrough (components/PageTour, lib/tours.ts).
+  const lessonsTour = useFirstVisitTour("lessons", !loading);
 
   const recurringPreviewCount =
     isRecurring && lessonDate && recurringEndDate && recurringDays.length > 0
@@ -2015,55 +1913,23 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
     selectedDate.getMonth() === today.getMonth() &&
     selectedDate.getFullYear() === today.getFullYear();
 
-  const lessonsTutorialSteps = [
+  const lessonsTourSteps: TourStep[] = [
     {
-      icon: "📘",
-      title: `Welcome to ${term.plural}`,
-      text:
-        `Manage every ${term.lower} you teach here — add ${term.lowerPlural}, check your schedule, and tap a billing status to cycle it from unbilled to billed to paid. Switch between Calendar and List views anytime.`,
+      target: '[data-tour="lessons-add"]',
+      title: `Add a ${term.lower}`,
+      text: "Pick a student, time and rate.",
     },
     {
-      icon: "📅",
-      title: "Calendar mode",
-      text:
-        `Calendar is the default view — the fastest way to see which days already have ${term.lowerPlural} scheduled. Switch to List view from this control when you want to review many ${term.lowerPlural} at once.`,
+      target: '[data-tour="lessons-views"]',
+      title: "Two views",
+      text: `See ${term.lowerPlural} by day, or as one list.`,
     },
     {
-      icon: "🗓️",
-      title: "Monthly calendar",
-      text:
-        `The calendar shows the selected month — days with ${term.lowerPlural} get a small purple dot, and tapping a day updates the details below. Free plans can browse the current month; Pro unlocks unlimited calendar navigation.`,
-    },
-    {
-      icon: "📌",
-      title: "Selected day details",
-      text:
-        `This card shows the ${term.lowerPlural} for your selected day. Tap + to add one, tap a status to update billing, or use the edit icon to open the full ${term.lower} editor.`,
-    },
-    {
-      icon: "📋",
-      title: "List view",
-      text:
-        `List view groups your ${term.lowerPlural} into Current, Upcoming, and Past, so you can review everything in order — rate and billing status included. Use the edit icon whenever a ${term.lower} needs changes.`,
+      target: '[data-tour="lessons-day"]',
+      title: "Track payment",
+      text: "Tap a status to move it from unbilled to billed to paid.",
     },
   ];
-
-  const currentLessonsTutorial = lessonsTutorialSteps[lessonTutorialStep];
-
-  function dismissLessonsTutorial() {
-    localStorage.setItem("billio_lessons_tutorial_seen", "1");
-    setShowLessonsTutorial(false);
-    setLessonTutorialStep(0);
-    setLessonSpotlightRect(null);
-  }
-
-  function advanceLessonsTutorial() {
-    if (lessonTutorialStep < lessonsTutorialSteps.length - 1) {
-      setLessonTutorialStep((prev) => prev + 1);
-    } else {
-      dismissLessonsTutorial();
-    }
-  }
 
   return (
     <div className="lessons-page">
@@ -2092,6 +1958,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                       <button
                           type="button"
                           className="lessons-add-btn"
+                          data-tour="lessons-add"
                           onClick={() => openAddLesson()}
                       >
                           <FaPlus />
@@ -2099,15 +1966,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                     </div>
                 </div>
             </div>
-            <div
-              ref={lessonsViewToggleRef}
-              className={`lessons-view-toggle ${
-                showLessonsTutorial &&
-                (lessonTutorialStep === 1 || lessonTutorialStep === 4)
-                  ? "lessons-tutorial-highlighted"
-                  : ""
-              }`}
-            >
+            <div className="lessons-view-toggle" data-tour="lessons-views">
             <div
                 className={`lessons-toggle-slider ${
                 viewMode === "list" ? "lessons-toggle-slider-right" : ""
@@ -2219,14 +2078,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                     )}
                   </div>
 
-                  <section
-                    ref={calendarDetailRef}
-                    className={`calendar-detail-card ${
-                      showLessonsTutorial && lessonTutorialStep === 3
-                        ? "lessons-tutorial-highlighted"
-                        : ""
-                    }`}
-                  >
+                  <section className="calendar-detail-card" data-tour="lessons-day">
                   <div className="calendar-detail-header">
                     <div>
                       <h3>
@@ -3662,74 +3514,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
           </div>
       )}
 
-      {showLessonsTutorial && currentLessonsTutorial && (
-        <>
-          <div
-            className={`lessons-tutorial-overlay ${
-              lessonSpotlightRect ? "lessons-tutorial-overlay-clear" : ""
-            }`}
-          />
-
-          {lessonSpotlightRect && (
-            <div
-              className="lessons-tutorial-spotlight"
-              style={{
-                top: lessonSpotlightRect.top,
-                left: lessonSpotlightRect.left,
-                width: lessonSpotlightRect.width,
-                height: lessonSpotlightRect.height,
-              }}
-            />
-          )}
-
-          <div
-            className={`lessons-tutorial-card lessons-tutorial-card-${lessonTutorialCardPosition}`}
-          >
-            <div className="lessons-tutorial-icon-wrap">
-              {currentLessonsTutorial.icon}
-            </div>
-
-            <h2 className="lessons-tutorial-title">
-              {currentLessonsTutorial.title}
-            </h2>
-
-            <p className="lessons-tutorial-text">
-              {currentLessonsTutorial.text}
-            </p>
-
-            <div className="lessons-tutorial-dots">
-              {lessonsTutorialSteps.map((_, index) => (
-                <span
-                  key={index}
-                  className={`lessons-tutorial-dot ${
-                    index === lessonTutorialStep
-                      ? "lessons-tutorial-dot-active"
-                      : ""
-                  }`}
-                />
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="lessons-tutorial-btn-primary"
-              onClick={advanceLessonsTutorial}
-            >
-              {lessonTutorialStep === lessonsTutorialSteps.length - 1
-                ? "Finish"
-                : "Next →"}
-            </button>
-
-            <button
-              type="button"
-              className="lessons-tutorial-btn-skip"
-              onClick={dismissLessonsTutorial}
-            >
-              Skip tutorial
-            </button>
-          </div>
-        </>
-      )}
+      {lessonsTour.open && <PageTour steps={lessonsTourSteps} onDone={lessonsTour.finish} />}
     </div>
   );
 }

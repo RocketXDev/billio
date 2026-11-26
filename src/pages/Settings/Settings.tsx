@@ -24,6 +24,7 @@ import PaymentOptions from "../../components/PaymentOptions/PaymentOptions";
 import { isNativeApp } from "../../lib/native";
 import { canUseAppNotifications, enablePush, pushPermission, type PushPermission } from "../../lib/push";
 import { usePlan } from "../../hooks/usePlan";
+import { resetTours } from "../../lib/tours";
 import "./Settings.css";
 
 const DURATION_OPTIONS = [30, 45, 60, 90, 120];
@@ -63,6 +64,17 @@ export default function Settings() {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+
+  // Takes effect right away (not part of Save Settings): every page's
+  // walkthrough shows once more, on every device, starting on the Dashboard.
+  async function replayWalkthroughs() {
+    try {
+      await resetTours(coachId);
+      navigate("/dashboard");
+    } catch (error) {
+      showError("reset the walkthroughs", error);
+    }
+  }
 
   async function turnOnPush() {
     try {
@@ -592,7 +604,7 @@ export default function Settings() {
 
             <div className="settings-card">
               {pushState !== "granted" && (
-                <div className="settings-pay-setup">
+                <div className="settings-action-row">
                   <span className="settings-pay-switch-text">
                     <strong>iPhone notifications {pushState === "denied" ? "off" : ""}</strong>
                     <small>
@@ -808,6 +820,18 @@ export default function Settings() {
                 </optgroup>
               ))}
             </select>
+          </div>
+
+          <div className="settings-card" style={{ marginTop: 10 }}>
+            <div className="settings-action-row">
+              <span className="settings-pay-switch-text">
+                <strong>Page walkthroughs</strong>
+                <small>Show the quick tips on each page again.</small>
+              </span>
+              <button type="button" className="settings-pay-setup-btn" onClick={replayWalkthroughs}>
+                Show again
+              </button>
+            </div>
           </div>
         </section>
 

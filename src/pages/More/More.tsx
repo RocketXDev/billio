@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import {
   FaCog,
   FaPlayCircle,
@@ -28,6 +27,8 @@ import { useDashboardWidgets } from "../../hooks/useDashboardWidgets";
 import { getDashboardTools, type DashboardTool } from "../../lib/dashboardTools";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
+import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
+import { useFirstVisitTour } from "../../lib/tours";
 import { connectStatusKey, fetchConnectAvailable, paymentsEnabledFor, rememberedConnectAvailable } from "../../lib/connect";
 
 const PAYMENTS_TOOL: DashboardTool = {
@@ -61,66 +62,21 @@ export default function More() {
     tool.slug === "group-lessons" && showPayments ? [tool, PAYMENTS_TOOL] : [tool]
   );
 
-  const [showMoreTutorial, setShowMoreTutorial] = useState(false);
-  const [moreTutorialStep, setMoreTutorialStep] = useState(0);
-  const moreTutorialSteps = [
+  // First-visit walkthrough (components/PageTour, lib/tours.ts).
+  const moreTour = useFirstVisitTour("more", !planLoading && !widgetsLoading);
+  const moreTourSteps: TourStep[] = [
     {
-      icon: "✨",
-      title: "More Tools & Settings",
-      text: `This page gives you quick access to extra Billio tools, account options, and support links — things that don't fit directly into ${term.plural}, Students, or Invoices. Some tools are free; others need Pro.`,
-      target: "none",
+      // The first tool card: the whole section is taller than a phone screen.
+      target: '[data-tour="more-tools"] .more-card',
+      title: "Extra tools",
+      text: "Recurring and group lessons, earnings, a timer and more.",
     },
     {
-      icon: "🛠️",
-      title: "Coaching Tools",
-      text: `Extra features to manage your work faster: Recurring and Group ${term.lowerPlural} for repeating or multi-student scheduling, an Earnings Dashboard and live ${term.lower} Timer, branded PDF Invoices, and an AI Assistant that can create ${term.lowerPlural} and invoices just by chatting.`,
-      target: "coaching",
-    },
-    {
-      icon: "👤",
-      title: "Account Options",
-      text: "Manage your Billio account here — upgrade to Pro or review your subscription, invite other coaches to earn free months of Pro, and adjust your profile or app settings.",
-      target: "account",
-    },
-    {
-      icon: "💬",
-      title: "Help & Information",
-      text: "Find support and important info here — contact Support if you need help, or visit About Billio, Privacy Policy, and other pages.",
-      target: "help",
+      target: '[data-tour="more-pin"]',
+      title: "Pin your favorites",
+      text: "Pinned tools show up on your Dashboard.",
     },
   ];
-
-  const currentMoreTutorialStep = moreTutorialSteps[moreTutorialStep];
-
-  useEffect(() => {
-    if (!planLoading) {
-      const seen = localStorage.getItem("billio_more_tutorial_seen");
-      if (!seen) {
-        const timer = window.setTimeout(() => setShowMoreTutorial(true), 500);
-        return () => window.clearTimeout(timer);
-      }
-    }
-  }, [planLoading]);
-
-  function dismissMoreTutorial() {
-    localStorage.setItem("billio_more_tutorial_seen", "1");
-    setShowMoreTutorial(false);
-    setMoreTutorialStep(0);
-  }
-
-  function advanceMoreTutorial() {
-    if (moreTutorialStep < moreTutorialSteps.length - 1) {
-      setMoreTutorialStep((prev) => prev + 1);
-    } else {
-      dismissMoreTutorial();
-    }
-  }
-
-  function backMoreTutorial() {
-    if (moreTutorialStep > 0) {
-      setMoreTutorialStep((prev) => prev - 1);
-    }
-  }
 
   if (planLoading || widgetsLoading) {
     return (
@@ -148,7 +104,7 @@ export default function More() {
       </div>
 
       {/* ── Coaching Tools ── */}
-      <section className="more-section">
+      <section className="more-section" data-tour="more-tools">
         <h2>Coaching Tools</h2>
         <div className="more-grid">
           {tools.map(({ slug, icon, title, desc, free, comingSoon, comingSoonReason }) => {
@@ -176,6 +132,7 @@ export default function More() {
               <button
                 type="button"
                 className={`more-pin-btn${isPinned ? " active" : ""}`}
+                data-tour="more-pin"
                 title={isPinned ? "Remove from Dashboard" : "Add to Dashboard"}
                 onClick={(e) => {
                   e.preventDefault();
@@ -264,54 +221,7 @@ export default function More() {
         <div className="nav-item active" onClick={() => navigate("/more")}><FaEllipsisH /><span>More</span></div>
       </nav>
 
-      {showMoreTutorial && (
-        <>
-          <div className="more-tutorial-overlay" />
-
-          <div className="more-tutorial-card">
-            <div className="more-tutorial-icon-wrap">{currentMoreTutorialStep.icon}</div>
-            <h2 className="more-tutorial-title">{currentMoreTutorialStep.title}</h2>
-            <p className="more-tutorial-text">{currentMoreTutorialStep.text}</p>
-
-            <div className="more-tutorial-dots">
-              {moreTutorialSteps.map((_, index) => (
-                <span
-                  key={index}
-                  className={`more-tutorial-dot${index === moreTutorialStep ? " active" : ""}`}
-                />
-              ))}
-            </div>
-
-            <div className="more-tutorial-actions">
-              {moreTutorialStep > 0 && (
-                <button
-                  type="button"
-                  className="more-tutorial-btn-secondary"
-                  onClick={backMoreTutorial}
-                >
-                  Back
-                </button>
-              )}
-
-              <button
-                type="button"
-                className="more-tutorial-btn-primary"
-                onClick={advanceMoreTutorial}
-              >
-                {moreTutorialStep === moreTutorialSteps.length - 1 ? "Finish" : "Next →"}
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className="more-tutorial-btn-skip"
-              onClick={dismissMoreTutorial}
-            >
-              Skip tutorial
-            </button>
-          </div>
-        </>
-      )}
+      {moreTour.open && <PageTour steps={moreTourSteps} onDone={moreTour.finish} />}
     </div>
   );
 }

@@ -453,7 +453,9 @@
   margin-bottom: 0;
 }
 
-.settings-pay-setup {
+.settings-pay-setup,
+/* Same row layout for non-payment actions (notifications, walkthroughs). */
+.settings-action-row {
   display: flex;
   align-items: center;
   justify-content: space-between;

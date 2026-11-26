@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import {
@@ -33,6 +33,8 @@ import { offeredPayment } from "../../lib/paymentOptions";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { timezoneLabel } from "../../lib/timezones";
 import { formatRunDate, localNow, MAX_EVERY, nextRunDate, type ScheduleUnit } from "../../lib/invoiceSchedule";
+import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
+import { useFirstVisitTour } from "../../lib/tours";
 import "./Invoices.css"
 
 function Invoices() {
@@ -129,13 +131,6 @@ function Invoices() {
   // Loading
   const [isSaving, setIsSaving] = useState(false);
   const [statusUpdatingId, setStatusUpdatingId] = useState<string | null>(null);
-
-  // Tutorial
-  const [showTutorial, setShowTutorial] = useState(false);
-  const [tutorialStep, setTutorialStep] = useState(0);
-  const addInvoiceBtnRef = useRef<HTMLButtonElement>(null);
-  const settingsBtnRef = useRef<HTMLButtonElement>(null);
-  const [spotlightRect, setSpotlightRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
   // ── Cached data fetching ──────────────────────────────────────────────────
 
@@ -246,54 +241,25 @@ function Invoices() {
     }
   }, [coachId, selectedStudentId, billAllMode]);
 
-  useEffect(() => {
-    if (!loading) {
-      const seen = localStorage.getItem("billio_invoices_tutorial_seen");
-      if (!seen) {
-        setTimeout(() => setShowTutorial(true), 500);
-      }
-    }
-  }, [loading]);
-
-  useEffect(() => {
-    let target: HTMLButtonElement | null = null;
-
-    if (showTutorial && tutorialStep === 1 && addInvoiceBtnRef.current) {
-      target = addInvoiceBtnRef.current;
-    }
-
-    if (showTutorial && tutorialStep === 4 && settingsBtnRef.current) {
-      target = settingsBtnRef.current;
-    }
-
-    if (target) {
-      const rect = target.getBoundingClientRect();
-      setSpotlightRect({
-        top: rect.top - 8,
-        left: rect.left - 8,
-        width: rect.width + 16,
-        height: rect.height + 16,
-      });
-    } else {
-      setSpotlightRect(null);
-    }
-  }, [showTutorial, tutorialStep]);
-
-  function dismissTutorial() {
-    localStorage.setItem("billio_invoices_tutorial_seen", "1");
-    setShowTutorial(false);
-    setTutorialStep(0);
-    setSpotlightRect(null);
-  }
-
-  function advanceTutorial() {
-    if (tutorialStep < 4) {
-      setTutorialStep((prev) => prev + 1);
-    } else {
-      dismissTutorial();
-    }
-  }
-
+  // First-visit walkthrough (components/PageTour, lib/tours.ts).
+  const invoicesTour = useFirstVisitTour("invoices", !loading);
+  const invoicesTourSteps: TourStep[] = [
+    {
+      target: '[data-tour="invoices-add"]',
+      title: "Create an invoice",
+      text: "Billio fills in the student's unbilled lessons for you.",
+    },
+    {
+      target: '[data-tour="invoices-status"]',
+      title: "Invoice status",
+      text: "See what's unbilled, billed and paid. Send any invoice from the list below.",
+    },
+    {
+      target: '[data-tour="invoices-settings"]',
+      title: "Billing on autopilot",
+      text: "Generate and send invoices on a schedule.",
+    },
+  ];
 
   function formatMoney(amount: any) {
     return Number(amount || 0).toLocaleString("en-US", {
@@ -1706,51 +1672,33 @@ function Invoices() {
                      <button
                         type="button"
                         className="invoices-log-btn"
-                        aria-disabled={showTutorial}
                         title="Sent invoice log"
-                        onClick={(e) => {
-                          if (showTutorial) { e.preventDefault(); return; }
-                          setShowSentLog(true);
-                        }}
+                        onClick={() => setShowSentLog(true)}
                       >
                         <FaHistory />
                       </button>
 
                       <button
-                        ref={settingsBtnRef}
                         type="button"
-                        className={`invoices-settings-btn${showTutorial && tutorialStep === 4 ? " tutorial-highlighted" : ""}`}
-                        aria-disabled={showTutorial}
-                        onClick={(e) => {
-                          if (showTutorial) {
-                            e.preventDefault();
-                            return;
-                          }
-                          setShowInvoiceSettings(true);
-                        }}
+                        className="invoices-settings-btn"
+                        data-tour="invoices-settings"
+                        onClick={() => setShowInvoiceSettings(true)}
                       >
                         <FaCog />
                       </button>
 
                       <button
-                      ref={addInvoiceBtnRef}
                       type="button"
-                      className={`invoices-add-btn${showTutorial && tutorialStep === 1 ? " tutorial-highlighted" : ""}`}
-                      aria-disabled={showTutorial}
-                      onClick={(e) => {
-                        if (showTutorial) {
-                          e.preventDefault();
-                          return;
-                        }
-                        openAddInvoice();
-                      }}
+                      className="invoices-add-btn"
+                      data-tour="invoices-add"
+                      onClick={() => openAddInvoice()}
                       >
                         <FaPlus />
                       </button>
                     </div>
                 </div>
             </div>
-            <div className="invoice-stat-grid">
+            <div className="invoice-stat-grid" data-tour="invoices-status">
               <div className="invoice-stat-card purple-stat">
                 <div className="invoice-stat-icon"><FaWallet /></div>
                 <span>Unpaid this week</span>
@@ -3098,139 +3046,7 @@ function Invoices() {
           </div>
         )}
 
-        {showTutorial && (
-          <>
-            <div
-              className="tutorial-overlay"
-              style={spotlightRect ? { background: "transparent" } : undefined}
-            />
-
-            {spotlightRect && (
-              <div
-                className="tutorial-spotlight"
-                style={{
-                  top: spotlightRect.top,
-                  left: spotlightRect.left,
-                  width: spotlightRect.width,
-                  height: spotlightRect.height,
-                }}
-              />
-            )}
-
-            <div className="tutorial-card">
-              {tutorialStep === 0 && (
-                <>
-                  <div className="tutorial-icon-wrap">🧾</div>
-                  <h2 className="tutorial-title">Welcome to Invoices</h2>
-                  <p className="tutorial-text">
-                    This page helps you turn completed lessons into invoices, track what is unbilled, see what has already been sent, and keep paid invoices organized.
-                  </p>
-                  <div className="tutorial-dots">
-                    {[0, 1, 2, 3, 4].map((step) => (
-                      <span key={step} className={`tutorial-dot${tutorialStep === step ? " tutorial-dot-active" : ""}`} />
-                    ))}
-                  </div>
-                  <button className="tutorial-btn-primary" onClick={advanceTutorial}>
-                    Show me around →
-                  </button>
-                  <button className="tutorial-btn-skip" onClick={dismissTutorial}>
-                    Skip tutorial
-                  </button>
-                </>
-              )}
-
-              {tutorialStep === 1 && (
-                <>
-                  <div className="tutorial-arrow-label">
-                    <span className="tutorial-arrow-up">↗</span>
-                    <span>Preview only — not clickable during tutorial</span>
-                  </div>
-                  <h2 className="tutorial-title">Create Invoices</h2>
-                  <p className="tutorial-text">
-                    The <strong>+ button</strong> lets you manually create an invoice by choosing a student, selecting a date range, and picking the lessons you want to include.
-                  </p>
-                  <div className="tutorial-dots">
-                    {[0, 1, 2, 3, 4].map((step) => (
-                      <span key={step} className={`tutorial-dot${tutorialStep === step ? " tutorial-dot-active" : ""}`} />
-                    ))}
-                  </div>
-                  <button className="tutorial-btn-primary" onClick={advanceTutorial}>
-                    Next
-                  </button>
-                  <button className="tutorial-btn-skip" onClick={dismissTutorial}>
-                    Skip tutorial
-                  </button>
-                </>
-              )}
-
-              {tutorialStep === 2 && (
-                <>
-                  <div className="tutorial-icon-wrap">📊</div>
-                  <h2 className="tutorial-title">Invoice Overview</h2>
-                  <p className="tutorial-text">
-                    The cards at the top summarize your billing: paid and unpaid invoices for this week's lessons (Sunday–Saturday), unbilled invoices, and invoices that have already been billed.
-                  </p>
-                  <div className="tutorial-dots">
-                    {[0, 1, 2, 3, 4].map((step) => (
-                      <span key={step} className={`tutorial-dot${tutorialStep === step ? " tutorial-dot-active" : ""}`} />
-                    ))}
-                  </div>
-                  <button className="tutorial-btn-primary" onClick={advanceTutorial}>
-                    Next
-                  </button>
-                  <button className="tutorial-btn-skip" onClick={dismissTutorial}>
-                    Skip tutorial
-                  </button>
-                </>
-              )}
-
-              {tutorialStep === 3 && (
-                <>
-                  <div className="tutorial-icon-wrap">✅</div>
-                  <h2 className="tutorial-title">Track Invoice Status</h2>
-                  <p className="tutorial-text">
-                    Invoices are grouped into current, billed, and past. <strong>Unbilled</strong> means still being prepared, <strong>billed</strong> means sent or awaiting payment, and <strong>paid</strong> moves it into history. Update status, edit, or send invoices right from here.
-                  </p>
-                  <div className="tutorial-dots">
-                    {[0, 1, 2, 3, 4].map((step) => (
-                      <span key={step} className={`tutorial-dot${tutorialStep === step ? " tutorial-dot-active" : ""}`} />
-                    ))}
-                  </div>
-                  <button className="tutorial-btn-primary" onClick={advanceTutorial}>
-                    Next
-                  </button>
-                  <button className="tutorial-btn-skip" onClick={dismissTutorial}>
-                    Skip tutorial
-                  </button>
-                </>
-              )}
-
-              {tutorialStep === 4 && (
-                <>
-                  <div className="tutorial-arrow-label">
-                    <span className="tutorial-arrow-up">↗</span>
-                    <span>Preview only — not clickable during tutorial</span>
-                  </div>
-                  <h2 className="tutorial-title">Invoice Settings</h2>
-                  <p className="tutorial-text">
-                    The <strong>⚙️ Settings icon</strong> controls invoice automation — auto-generate invoices on a schedule, get reminders before sending, and enable automatic delivery. Everyone can view this page; automation controls need Pro.
-                  </p>
-                  <div className="tutorial-dots">
-                    {[0, 1, 2, 3, 4].map((step) => (
-                      <span key={step} className={`tutorial-dot${tutorialStep === step ? " tutorial-dot-active" : ""}`} />
-                    ))}
-                  </div>
-                  <button className="tutorial-btn-primary" onClick={advanceTutorial}>
-                    Finish
-                  </button>
-                  <button className="tutorial-btn-skip" onClick={dismissTutorial}>
-                    Close
-                  </button>
-                </>
-              )}
-            </div>
-          </>
-        )}
+        {invoicesTour.open && <PageTour steps={invoicesTourSteps} onDone={invoicesTour.finish} />}
     </div>
   );
 }

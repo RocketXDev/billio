@@ -303,6 +303,43 @@ test("Every main page renders without crashing", async () => {
   }
 });
 
+// ── First-visit walkthroughs (PageTour) ─────────────────────────────────────
+
+test("A new coach sees the Dashboard walkthrough once, remembered on the server", async () => {
+  const fake = seedWorld();
+  fake.rows("coaches")[0].tours_seen = [];
+  app = await openApp(fake, "/dashboard", { storage: { billio_dashboard_tutorial_seen: null } });
+  const { page } = app;
+  const tip = page.locator(".page-tour-card");
+  await tip.waitFor();
+  assert.match(await tip.innerText(), /Start here/);
+  await page.locator(".page-tour-next").click();
+  await page.locator(".page-tour-next").click();
+  await page.getByRole("button", { name: "Got it" }).click();
+  await tip.waitFor({ state: "detached" });
+  await waitFor(() => (fake.rows("coaches")[0].tours_seen ?? []).includes("dashboard"), "saved as seen");
+});
+
+test("A coach who saw the walkthrough elsewhere doesn't see it on a new device", async () => {
+  const fake = seedWorld();
+  fake.rows("coaches")[0].tours_seen = ["dashboard", "lessons", "students", "invoices", "more"];
+  app = await openApp(fake, "/dashboard", { storage: { billio_dashboard_tutorial_seen: null } });
+  await app.page.getByText("Welcome back").waitFor();
+  await app.page.waitForTimeout(1200);
+  assert.equal(await app.page.locator(".page-tour-card").count(), 0);
+});
+
+test("Settings: Show again replays the walkthroughs, starting on the Dashboard", async () => {
+  const fake = seedWorld();
+  fake.rows("coaches")[0].tours_seen = ["dashboard", "lessons", "students", "invoices", "more"];
+  app = await openApp(fake, "/settings");
+  const { page } = app;
+  await page.getByRole("button", { name: "Show again" }).click();
+  await waitFor(() => page.url().endsWith("/dashboard"), "went to the Dashboard");
+  await page.locator(".page-tour-card").waitFor();
+  assert.deepEqual(fake.rows("coaches")[0].tours_seen, []);
+});
+
 // ── Shared helpers (student lookup, invoice cleanup, notifications) ─────────
 
 test("A new student typed into the lesson form is created once and reused after", async () => {

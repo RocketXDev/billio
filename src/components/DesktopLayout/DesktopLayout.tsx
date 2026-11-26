@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { NavLink, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { forgetPushToken } from "../../lib/push";
+import { resetTours } from "../../lib/tours";
+import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { showError } from "../../lib/notify";
 import { deleteNotification, markNotificationRead, notificationLink, visibleNotifications } from "../../lib/notifications";
 import "./DesktopLayout.css";
@@ -26,6 +28,7 @@ type Props = { children: React.ReactNode };
 
 function DesktopLayout({ children }: Props) {
   const navigate = useNavigate();
+  const { coachId } = useCoachIdentity();
   const location = useLocation();
   const term = useLessonTerm();
   const [email, setEmail] = useState("");
@@ -109,6 +112,12 @@ function DesktopLayout({ children }: Props) {
     }
     if (notification.type === "subscription_expiring") {
       navigate("/upgrade");
+    }
+    // "Complete tutorials again": replay every walkthrough, starting here.
+    if (notification.type === "tutorial_reset") {
+      setNotifOpen(false);
+      await resetTours(coachId);
+      navigate("/dashboard");
     }
     const link = notificationLink(notification);
     if (link) {
@@ -204,6 +213,7 @@ function DesktopLayout({ children }: Props) {
             <div className="desktop-bell-wrapper">
               <button
                 className="desktop-bell-btn"
+                data-tour="bell"
                 onClick={() => setNotifOpen((o) => !o)}
               >
                 <FaBell />

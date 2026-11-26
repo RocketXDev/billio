@@ -44,6 +44,8 @@ import {
   useSensors,
   type DragEndEvent,
 } from "@dnd-kit/core";
+import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
+import { resetTours, useFirstVisitTour } from "../../lib/tours";
 import './Dashboard.css';
 import "../RecurringLessons/RecurringLessons.css";
 
@@ -290,54 +292,30 @@ function Dashboard() {
   const visibleRates = rateOptions.slice(0, 3);
   const hiddenRates = rateOptions.slice(3);
 
-  // Dashboard tutorial - shows once for every user
-  const [showDashboardTutorial, setShowDashboardTutorial] = useState(false);
-  const [dashboardTutorialStep, setDashboardTutorialStep] = useState(0);
-  const addLessonCardRef = useRef<HTMLButtonElement>(null);
-  const [addLessonSpotlightRect, setAddLessonSpotlightRect] = useState<{
-    top: number;
-    left: number;
-    width: number;
-    height: number;
-  } | null>(null);
-
-  const dashboardTutorialSteps = [
+  // First-visit walkthrough (components/PageTour, lib/tours.ts).
+  const dashboardTour = useFirstVisitTour("dashboard", !dataLoading && !showOnboarding);
+  const dashboardTourSteps: TourStep[] = [
     {
-      icon: "👋",
-      title: "Welcome to your Dashboard",
-      text: `This is your home base — a quick snapshot of ${term.lowerPlural}, earnings, and invoices. Jump straight into ${term.lowerPlural}, students, invoices, or settings, and check the bell icon for notifications.`,
+      target: '[data-tour="add-lesson"]',
+      title: "Start here",
+      text: `Add each ${term.lower} after you teach it. Billio keeps track of what's owed.`,
     },
     {
-      icon: "➕",
-      title: `Add ${term.lowerPlural} quickly`,
-      text: `The Add ${term.singular} card logs a ${term.lower} — student, date, time, duration, rate, and notes — right from this page, so Billio can calculate earnings and prepare billing automatically. This area is just a preview during the tutorial.`,
+      target: '[data-tour="stats"]',
+      title: "Your week at a glance",
+      text: `Earnings, ${term.lowerPlural} and unpaid invoices, always up to date.`,
     },
     {
-      icon: "📊",
-      title: "Understand your stats",
-      text: `The Today and This Week cards summarize what's happening — ${term.lowerPlural}, earnings, unbilled items, and pending invoices — without manual counting. Tap View ${term.lowerPlural} for the full schedule.`,
-    },
-    {
-      icon: "🧾",
-      title: `Track upcoming ${term.lowerPlural} and invoices`,
-      text: `The sections below show today's remaining ${term.lowerPlural} and your most recent invoices, so you can follow up faster. Tap the arrow to edit a ${term.lower}, or open Recent Invoices for a quick billing preview.`,
+      target: '[data-tour="bell"]',
+      title: "Updates land here",
+      text: "Payments, invoice reminders and tips.",
     },
   ];
 
-  const tutorialStorageKeys = [
-    "billio_dashboard_tutorial_seen",
-    "billio_lessons_tutorial_seen",
-    "billio_students_tutorial_seen",
-    "billio_invoices_tutorial_seen",
-    "billio_more_tutorial_seen",
-  ];
-
-  function resetAllTutorials() {
-    tutorialStorageKeys.forEach((key) => localStorage.removeItem(key));
+  // The Dashboard's walkthrough reopens on its own (resetTours signals it).
+  async function resetAllTutorials() {
     setNotificationsOpen(false);
-    setDashboardTutorialStep(0);
-    setAddLessonSpotlightRect(null);
-    setShowDashboardTutorial(true);
+    await resetTours(coachId);
   }
 
   // The referral code was stored back when the invite link was opened —
@@ -357,51 +335,6 @@ function Dashboard() {
       window.history.replaceState({}, "", "/dashboard");
     }
   }, [location.search]);
-
-  useEffect(() => {
-    if (dataLoading || showOnboarding) return;
-
-    const seen = localStorage.getItem("billio_dashboard_tutorial_seen");
-
-    if (!seen) {
-      const timer = setTimeout(() => {
-        setShowDashboardTutorial(true);
-      }, 500);
-
-      return () => clearTimeout(timer);
-    }
-  }, [dataLoading, showOnboarding]);
-
-  useEffect(() => {
-    if (showDashboardTutorial && dashboardTutorialStep === 1 && addLessonCardRef.current) {
-      const rect = addLessonCardRef.current.getBoundingClientRect();
-
-      setAddLessonSpotlightRect({
-        top: rect.top - 10,
-        left: rect.left - 10,
-        width: rect.width + 20,
-        height: rect.height + 20,
-      });
-    } else {
-      setAddLessonSpotlightRect(null);
-    }
-  }, [showDashboardTutorial, dashboardTutorialStep]);
-
-  function dismissDashboardTutorial() {
-    localStorage.setItem("billio_dashboard_tutorial_seen", "1");
-    setShowDashboardTutorial(false);
-    setDashboardTutorialStep(0);
-    setAddLessonSpotlightRect(null);
-  }
-
-  function advanceDashboardTutorial() {
-    if (dashboardTutorialStep < dashboardTutorialSteps.length - 1) {
-      setDashboardTutorialStep((prev) => prev + 1);
-      return;
-    }
-
-    dismissDashboardTutorial();
-  }
 
   // Account setup below creates the profile/coach rows on a first visit.
   // React StrictMode (dev) runs effects twice on mount, which created two
@@ -1294,7 +1227,7 @@ function Dashboard() {
 
   const renderStats = () => (
     <>
-      <section className="stat-card">
+      <section className="stat-card" data-tour="stats">
         <div className="card-header">
           <h3>Today</h3>
           <button onClick={() => navigate("/lessons")}>View {term.lowerPlural}</button>
@@ -1548,6 +1481,7 @@ function Dashboard() {
           <button
             type="button"
             className="dashboard-bell"
+            data-tour="bell"
             onClick={() => setNotificationsOpen(true)}
           >
             <FaBell />
@@ -1572,21 +1506,9 @@ function Dashboard() {
           )}
 
           <button
-            ref={addLessonCardRef}
-            className={`add-lesson-card ${
-              showDashboardTutorial && dashboardTutorialStep === 1
-                ? "dashboard-tutorial-highlighted"
-                : ""
-            }`}
-            aria-disabled={showDashboardTutorial}
-            onClick={(e) => {
-              if (showDashboardTutorial) {
-                e.preventDefault();
-                return;
-              }
-
-              openAddLesson();
-            }}
+            className="add-lesson-card"
+            data-tour="add-lesson"
+            onClick={() => openAddLesson()}
           >
             <div className="add-circle">
               <FaPlus />
@@ -2448,71 +2370,7 @@ function Dashboard() {
           </div>
       )}
 
-      {showDashboardTutorial && (
-        <>
-          <div
-            className="dashboard-tutorial-overlay"
-            style={dashboardTutorialStep === 1 ? { background: "transparent" } : undefined}
-          />
-
-          {dashboardTutorialStep === 1 && addLessonSpotlightRect && (
-            <div
-              className="dashboard-tutorial-spotlight"
-              style={{
-                top: addLessonSpotlightRect.top,
-                left: addLessonSpotlightRect.left,
-                width: addLessonSpotlightRect.width,
-                height: addLessonSpotlightRect.height,
-              }}
-            />
-          )}
-
-          <div className="dashboard-tutorial-card">
-            <div className="dashboard-tutorial-icon-wrap">
-              {dashboardTutorialSteps[dashboardTutorialStep].icon}
-            </div>
-
-            <h2 className="dashboard-tutorial-title">
-              {dashboardTutorialSteps[dashboardTutorialStep].title}
-            </h2>
-
-            <p className="dashboard-tutorial-text">
-              {dashboardTutorialSteps[dashboardTutorialStep].text}
-            </p>
-
-            <div className="dashboard-tutorial-dots">
-              {dashboardTutorialSteps.map((_, index) => (
-                <span
-                  key={index}
-                  className={`dashboard-tutorial-dot ${
-                    index === dashboardTutorialStep
-                      ? "dashboard-tutorial-dot-active"
-                      : ""
-                  }`}
-                />
-              ))}
-            </div>
-
-            <button
-              type="button"
-              className="dashboard-tutorial-btn-primary"
-              onClick={advanceDashboardTutorial}
-            >
-              {dashboardTutorialStep === dashboardTutorialSteps.length - 1
-                ? "Finish"
-                : "Next →"}
-            </button>
-
-            <button
-              type="button"
-              className="dashboard-tutorial-btn-skip"
-              onClick={dismissDashboardTutorial}
-            >
-              Skip tutorial
-            </button>
-          </div>
-        </>
-      )}
+      {dashboardTour.open && <PageTour steps={dashboardTourSteps} onDone={dashboardTour.finish} />}
 
     </div>
   );

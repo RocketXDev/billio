@@ -42,5 +42,6 @@ import "../pages/PdfInvoice/PdfInvoice.css";
 import "../components/PaymentOptions/PaymentOptions.css";
 import "../pages/Payments/Payments.css";
 import "../pages/Tutorials/Tutorials.css";
+import "../components/PageTour/PageTour.css";
 // App Store app only (scoped to html.native-app); keep last.
 import "./native.css";

@@ -9,13 +9,141 @@ export const SITE_URL = "https://www.mybillioapp.com";
 // Runs once before React renders. The `native-app` class on <html> scopes all
 // app-only CSS (src/styles/native.css). viewport-fit=cover makes iOS report
 // the notch and home-bar sizes through env(safe-area-inset-*), which that CSS
-// uses for spacing.
+// uses for spacing; maximum-scale=1 stops zooming, which native apps don't do.
 export function setUpNativeShell() {
   if (!isNativeApp) return;
   document.documentElement.classList.add("native-app");
   document
     .querySelector('meta[name="viewport"]')
-    ?.setAttribute("content", "width=device-width, initial-scale=1.0, viewport-fit=cover");
+    ?.setAttribute(
+      "content",
+      "width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover",
+    );
+  setUpKeyboard().catch(() => undefined);
+  closeKeyboardOnTapOutside();
+  nextFieldOnReturn();
+  hapticOnSwitches();
+}
+
+// While the keyboard is up, `keyboard-open` on <html> hides the tab bar
+// (styles/native.css), as iOS apps do. Resizing is in BillioViewController.swift.
+// The bar above the keyboard (< > Done) stays: its arrows move between fields
+// and its Done closes date and dropdown pickers. The keyboard plugin hides it
+// when it loads, so it's switched back on here.
+async function setUpKeyboard() {
+  const { Keyboard } = await import("@capacitor/keyboard");
+  await Keyboard.setAccessoryBarVisible({ isVisible: true });
+  const html = document.documentElement;
+  await Keyboard.addListener("keyboardWillShow", () => html.classList.add("keyboard-open"));
+  await Keyboard.addListener("keyboardWillHide", () => html.classList.remove("keyboard-open"));
+  // When the screen shrinks above the keyboard, scroll the field being typed
+  // in just far enough to be seen (never to the middle of the screen).
+  window.addEventListener("resize", () => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.matches("input, textarea, [contenteditable='true']")) {
+      active.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  });
+}
+
+// Tapping anywhere outside a field closes the keyboard (there's no "Done"
+// button). Taps inside the field's own wrapper (e.g. the show-password eye)
+// keep it open.
+function closeKeyboardOnTapOutside() {
+  const fields = "input, textarea, select, [contenteditable='true']";
+  document.addEventListener(
+    "touchstart",
+    (event) => {
+      const active = document.activeElement as HTMLElement | null;
+      if (!active?.matches(fields)) return;
+      const target = event.target as Element | null;
+      if (!target || target.closest(fields) || target.closest("label") || active.parentElement?.contains(target)) return;
+      active.blur();
+    },
+    { passive: true },
+  );
+}
+
+// The Return key says "Next" and moves to the next field in the form, as in
+// iOS apps, so the keyboard stays up from field to field. The form's last
+// field keeps the usual Return (submits the form, or "done").
+const TYPING_FIELDS =
+  'input:not([type]), input[type="text"], input[type="email"], input[type="password"], ' +
+  'input[type="tel"], input[type="number"], input[type="url"], input[type="search"], textarea';
+
+function nextTypingField(field: HTMLElement): HTMLElement | null {
+  const form = field.closest("form");
+  if (!form) return null;
+  const all = Array.from(form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(TYPING_FIELDS)).filter(
+    (el) => !el.disabled && !el.readOnly && el.offsetParent !== null,
+  );
+  return all[all.indexOf(field as HTMLInputElement) + 1] ?? null;
+}
+
+function nextFieldOnReturn() {
+  document.addEventListener("focusin", (event) => {
+    const field = event.target as HTMLElement | null;
+    // Text areas keep Return for new lines.
+    if (!field?.matches?.(TYPING_FIELDS) || field.tagName === "TEXTAREA") return;
+    if (field.hasAttribute("data-auto-enterkeyhint") || !field.hasAttribute("enterkeyhint")) {
+      if (nextTypingField(field)) {
+        field.setAttribute("enterkeyhint", "next");
+        field.setAttribute("data-auto-enterkeyhint", "");
+      } else if (field.hasAttribute("data-auto-enterkeyhint")) {
+        field.removeAttribute("enterkeyhint");
+        field.removeAttribute("data-auto-enterkeyhint");
+      }
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    const field = event.target as HTMLElement | null;
+    if (event.key !== "Enter" || field?.getAttribute("enterkeyhint") !== "next") return;
+    if (!field.hasAttribute("data-auto-enterkeyhint")) return;
+    const next = nextTypingField(field);
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  });
+}
+
+// iOS switches give a light tap when flipped.
+function hapticOnSwitches() {
+  document.addEventListener("change", (event) => {
+    const target = event.target as HTMLInputElement | null;
+    if (target?.matches?.('input[type="checkbox"]')) haptic("light");
+  });
+}
+
+/** Native feedback: a light tap, or the success / warning / error pattern. */
+export function haptic(kind: "light" | "success" | "warning" | "error") {
+  if (!isNativeApp) return;
+  import("@capacitor/haptics")
+    .then(({ Haptics, ImpactStyle, NotificationType }) =>
+      kind === "light"
+        ? Haptics.impact({ style: ImpactStyle.Light })
+        : Haptics.notification({
+            type:
+              kind === "success"
+                ? NotificationType.Success
+                : kind === "warning"
+                  ? NotificationType.Warning
+                  : NotificationType.Error,
+          }),
+    )
+    .catch(() => undefined);
+}
+
+// The launch screen stays up (capacitor.config.ts) until React has drawn the
+// first screen, then fades out: no blank flash between the two.
+export function hideSplashWhenReady() {
+  if (!isNativeApp) return;
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      import("@capacitor/splash-screen")
+        .then(({ SplashScreen }) => SplashScreen.hide({ fadeOutDuration: 200 }))
+        .catch(() => undefined);
+    }),
+  );
 }
 
 // Base for links that leave the app, like the ones in sign-up and
@@ -79,3 +207,15 @@ function blobToBase64(blob: Blob): Promise<string> {
     reader.readAsDataURL(blob);
   });
 }
+
+// Sign-in fields inside the app: iOS Passwords autofill, and no capitalised
+// first letter in email addresses. Empty on the website, so its login and
+// sign-up pages keep behaving exactly as before.
+export const appFieldProps = {
+  email: isNativeApp
+    ? ({ autoComplete: "username", autoCapitalize: "none", autoCorrect: "off", spellCheck: false, inputMode: "email" } as const)
+    : {},
+  currentPassword: isNativeApp ? ({ autoComplete: "current-password" } as const) : {},
+  newPassword: isNativeApp ? ({ autoComplete: "new-password" } as const) : {},
+  name: isNativeApp ? ({ autoComplete: "name", autoCapitalize: "words" } as const) : {},
+};

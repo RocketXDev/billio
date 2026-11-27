@@ -6,7 +6,7 @@ import { showError, showErrorMessage } from "../../lib/notify";
 import { usePlan } from "../../hooks/usePlan";
 import { applyReferralRewards } from "../../hooks/useReferrals";
 import { REFERRALS_PER_REWARD } from "../../lib/referral";
-import { isNativeApp } from "../../lib/native";
+import { haptic, isNativeApp } from "../../lib/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import {
@@ -177,6 +177,7 @@ function Upgrade() {
         await new Promise((resolve) => setTimeout(resolve, 1500));
         const { data } = await supabase.from("coaches").select("plan").eq("id", coachId).maybeSingle();
         if (data?.plan === "pro") {
+          haptic("success");
           await queryClient.invalidateQueries({ queryKey: ["coach-identity"] });
           await loadCoach();
           return true;

@@ -1,3 +1,4 @@
+import { haptic } from "../../lib/native";
 import './Support.css';
 import { useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
@@ -49,6 +50,7 @@ function Support() {
     }
 
     setSupportSuccess(true);
+    haptic("success");
     setName("");
     setEmail("");
     setSubject("");

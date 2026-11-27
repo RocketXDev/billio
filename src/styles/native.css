@@ -61,3 +61,33 @@ html.native-app .mb {
 html.native-app .ptr-wrap {
   top: var(--safe-top);
 }
+
+/* ── Feel like a native app ──────────────────────────────────────────────────
+   No grey flash on tap, no text selection or long-press menus on buttons,
+   labels and links (native apps don't select their own interface). Fields and
+   text areas stay selectable so coaches can still edit and paste. */
+html.native-app {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+html.native-app body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+html.native-app input,
+html.native-app textarea,
+html.native-app select,
+html.native-app [contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* While the keyboard is up, the tab bar hides behind it, as in iOS apps
+   (src/lib/native.ts toggles keyboard-open). */
+html.native-app.keyboard-open .bottom-nav {
+  display: none;
+}

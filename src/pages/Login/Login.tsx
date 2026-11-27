@@ -1,3 +1,4 @@
+import { appFieldProps } from "../../lib/native";
 import { useState} from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
@@ -67,6 +68,7 @@ function Login() {
                                 <input 
                                     id="email"
                                     type="email"
+                                    {...appFieldProps.email}
                                     value={email} 
                                     onChange={(e) => setEmail(e.target.value)}
                                     required
@@ -79,6 +81,7 @@ function Login() {
                                     <input
                                     id="password"
                                     type={showPassword ? "text" : "password"}
+                                    {...appFieldProps.currentPassword}
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     required

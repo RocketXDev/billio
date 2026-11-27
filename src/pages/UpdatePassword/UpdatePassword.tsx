@@ -1,3 +1,4 @@
+import { appFieldProps } from "../../lib/native";
 import '../Login/Login.css';
 import { useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
@@ -49,6 +50,7 @@ function UpdatePassword() {
               <input
                 id="password"
                 type="password"
+                {...appFieldProps.newPassword}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 required

@@ -28,7 +28,35 @@ class BillioViewController: CAPBridgeViewController {
         let delegate = PopupUIDelegate(original: webView.uiDelegate, presenter: self)
         popupDelegate = delegate // WKWebView holds its uiDelegate weakly
         webView.uiDelegate = delegate
+        // Swipe from the left edge to go back, as in any iOS app (the web
+        // app's history: every page change is a history entry).
+        webView.allowsBackForwardNavigationGestures = true
+        // The screen ends where the keyboard starts (see keyboardWillChange).
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardWillChange(_:)),
+            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(keyboardWillChange(_:)),
+            name: UIResponder.keyboardWillHideNotification, object: nil)
         popupLog("Billio view controller ready")
+    }
+
+    /// Shrinks the app's screen to end at the top of the keyboard the moment
+    /// the keyboard starts moving, and gives the space back when it goes.
+    /// (The keyboard plugin's own resizing waited until the keyboard had
+    /// finished sliding up, so popups first sat behind it and then jumped.
+    /// It's switched off in capacitor.config.ts.) The window behind is white
+    /// (SceneDelegate.swift), so the keyboard slides up over white.
+    @objc private func keyboardWillChange(_ note: Notification) {
+        guard let webView = webView, let window = view.window else { return }
+        var covered: CGFloat = 0
+        if note.name != UIResponder.keyboardWillHideNotification,
+           let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue {
+            let keyboard = window.convert(end, from: window.screen.coordinateSpace)
+            covered = max(0, window.bounds.maxY - keyboard.minY)
+        }
+        let frame = CGRect(x: 0, y: 0, width: window.bounds.width, height: window.bounds.height - covered)
+        if webView.frame != frame { webView.frame = frame }
     }
 }
 

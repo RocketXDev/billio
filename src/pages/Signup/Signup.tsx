@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FaEye, FaEyeSlash, FaCheckCircle, FaGift, FaTimesCircle } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
-import { linkOrigin } from "../../lib/native";
+import { appFieldProps, linkOrigin } from "../../lib/native";
 import { PROFESSIONS } from "../../lib/professions";
 import {
     clearStoredReferralCode,
@@ -158,6 +158,7 @@ function Signup() {
                         <input
                             id="fullName"
                             type="text"
+                            {...appFieldProps.name}
                             value={fullName}
                             onChange={(e) => setFullName(e.target.value)}
                             required
@@ -169,6 +170,7 @@ function Signup() {
                         <input
                             id="email"
                             type="email"
+                            {...appFieldProps.email}
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             required
@@ -182,6 +184,7 @@ function Signup() {
                                 <input
                                 id="password"
                                 type={showPassword ? "text" : "password"}
+                                {...appFieldProps.newPassword}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 required

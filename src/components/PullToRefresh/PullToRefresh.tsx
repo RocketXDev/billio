@@ -18,8 +18,19 @@ export function PullToRefresh() {
   const pullRef = useRef(0);
 
   useEffect(() => {
+    // Pulling down inside a sheet, menu or popup (anything fixed on screen),
+    // or inside a list that has scrolled, is scrolling that, not a refresh.
+    function insideScrolledOrPopup(target: EventTarget | null) {
+      for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
+        if (el.scrollTop > 0) return true;
+        if (getComputedStyle(el).position === "fixed") return true;
+      }
+      return false;
+    }
+
     function onTouchStart(e: TouchEvent) {
       if (window.scrollY > 4) return;
+      if (insideScrolledOrPopup(e.target)) return;
       activeRef.current = true;
       startYRef.current = e.touches[0].clientY;
       setPhase("pulling");

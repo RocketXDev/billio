@@ -1,3 +1,5 @@
+import { haptic } from "./native";
+
 // App-wide popup for errors, validation messages and confirmations. Replaces
 // window.alert()/window.confirm() with a dialog styled like the rest of
 // Billio (rendered by <NoticeHost />, mounted once in main.tsx).
@@ -46,6 +48,9 @@ function push(notice: Omit<Notice, "id">) {
   // A multi-step save can fail at several steps at once — while a popup with
   // the same title is still showing or queued, don't stack another.
   if (!notice.confirm && queue.some((q) => !q.confirm && q.title === notice.title)) return;
+  // iPhone app: the matching buzz (no-op on the website).
+  if (notice.tone === "error") haptic("error");
+  else if (notice.tone === "warning") haptic("warning");
   queue = [...queue, { ...notice, id: nextId++ }];
   emit();
 }

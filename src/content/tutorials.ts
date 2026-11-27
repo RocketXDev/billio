@@ -69,8 +69,10 @@ export const TUTORIAL_SECTIONS: TutorialSection[] = [
 
 export const ALL_TUTORIALS = TUTORIAL_SECTIONS.flatMap((section) => section.tutorials);
 
-export const tutorialFile = (slug: string, ext: "mp4" | "jpg") =>
-  `/media/tutorials/${slug}.${ext}?v=${VIDEO_VERSION}`;
+// `base`: "" on the website; the iPhone app passes the website's address,
+// because it doesn't bundle the videos (scripts/prune-ios-dist.mjs).
+export const tutorialFile = (slug: string, ext: "mp4" | "jpg", base = "") =>
+  `${base}/media/tutorials/${slug}.${ext}?v=${VIDEO_VERSION}`;
 
 export const formatLength = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;

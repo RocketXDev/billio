@@ -11,7 +11,7 @@ import './styles/pageStyles'
 import App from './App.tsx'
 import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import { installGlobalErrorHandlers } from './lib/globalErrors'
-import { setUpNativeShell } from './lib/native'
+import { hideSplashWhenReady, setUpNativeShell } from './lib/native'
 import NoticeHost from './components/NoticeHost/NoticeHost'
 
 installGlobalErrorHandlers()
@@ -30,3 +30,7 @@ createRoot(document.getElementById('root')!).render(
     </QueryClientProvider>
   </StrictMode>,
 )
+
+
+// iPhone app: fade the launch screen once the first screen has drawn.
+hideSplashWhenReady()

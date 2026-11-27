@@ -9,7 +9,11 @@ import {
   tutorialFile,
   type Tutorial,
 } from "../../content/tutorials";
+import { isNativeApp, SITE_URL } from "../../lib/native";
 import "./Tutorials.css";
+
+// The iPhone app streams the videos from the website (they aren't bundled).
+const mediaBase = isNativeApp ? SITE_URL : "";
 
 // Public, like the blog: linked from the landing page and from More. A video
 // only downloads once someone opens it; /tutorials#<slug> opens that one.
@@ -114,7 +118,7 @@ function TutorialCard({ tutorial, onOpen }: { tutorial: Tutorial; onOpen: () => 
   return (
     <button type="button" className="tut-card" onClick={onOpen} aria-label={`Play ${tutorial.title}`}>
       <span className="tut-thumb">
-        <img src={tutorialFile(tutorial.slug, "jpg")} alt="" loading="lazy" />
+        <img src={tutorialFile(tutorial.slug, "jpg", mediaBase)} alt="" loading="lazy" />
         <span className="tut-play" aria-hidden="true"><FaPlay /></span>
         <span className="tut-length">{formatLength(tutorial.seconds)}</span>
       </span>
@@ -161,8 +165,8 @@ function TutorialPlayer({ tutorial, next, onNext, onClose }: {
         <video
           key={tutorial.slug}
           className="tut-video"
-          src={tutorialFile(tutorial.slug, "mp4")}
-          poster={tutorialFile(tutorial.slug, "jpg")}
+          src={tutorialFile(tutorial.slug, "mp4", mediaBase)}
+          poster={tutorialFile(tutorial.slug, "jpg", mediaBase)}
           controls
           autoPlay
           playsInline

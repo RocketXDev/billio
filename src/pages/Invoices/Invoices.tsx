@@ -22,7 +22,7 @@ import {
 import { IoShareOutline } from "react-icons/io5";
 import { supabase } from "../../lib/supabaseClient";
 import { showError } from "../../lib/notify";
-import { isNativeApp, shareText } from "../../lib/native";
+import { haptic, isNativeApp, shareText } from "../../lib/native";
 import { invoiceStatusFromLessons } from "../../lib/invoiceSync";
 import { fetchAllRows } from "../../lib/fetchAllRows";
 import { usePlan } from "../../hooks/usePlan";
@@ -1336,6 +1336,7 @@ function Invoices() {
     );
 
     setSendSuccessMethod(data.deliveryMethod || "email");
+    haptic("success");
   }
 
   function last10Digits(phone: string) {
@@ -1408,6 +1409,7 @@ function Invoices() {
 
     setSendSuccessRecipient(data.recipientPhone || data.recipientEmail || "recipient");
     setSendSuccessMethod(data.deliveryMethod || "email");
+    haptic("success");
   }
 
   // Prefers the stored per-lesson `rate`, same as the invoice-generation

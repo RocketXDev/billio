@@ -2,7 +2,7 @@ import '../Login/Login.css';
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { linkOrigin } from "../../lib/native";
+import { appFieldProps, linkOrigin } from "../../lib/native";
 
 function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -54,6 +54,7 @@ function ForgotPassword() {
                 <input
                   id="email"
                   type="email"
+                  {...appFieldProps.email}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required

@@ -5,7 +5,7 @@
 
 import type { PushNotificationsPlugin } from "@capacitor/push-notifications";
 import { isNativeApp } from "./native";
-import { showWarning } from "./notify";
+import { confirmDialog, showWarning } from "./notify";
 import { supabase } from "./supabaseClient";
 
 export type PushPermission = "granted" | "denied" | "prompt" | "unsupported";
@@ -71,6 +71,45 @@ export async function enablePush(): Promise<PushPermission> {
   if (receive !== "granted") return receive === "denied" ? "denied" : "prompt";
   await push.register();
   return "granted";
+}
+
+// Asks once per phone, in the app, whether to turn notifications on, so every
+// coach can get payment alerts (a parent paid by card, tapped I've paid, or
+// replied PAID), whichever way they chose to get reminders. Only when iOS
+// hasn't asked yet; "Not now" isn't asked again (Settings → Notifications has
+// a Turn on button). Called when onboarding is saved, and on the Dashboard for
+// coaches who finished onboarding before this existed.
+const ASKED_KEY = "billio_push_asked";
+let asking = false;
+
+export async function askForPushOnce() {
+  if (!isNativeApp || asking) return;
+  try {
+    if (localStorage.getItem(ASKED_KEY)) return;
+  } catch {
+    return; // Storage blocked: don't risk asking every time.
+  }
+  asking = true;
+  try {
+    if ((await pushPermission()) !== "prompt") return;
+    try {
+      localStorage.setItem(ASKED_KEY, "1");
+    } catch {
+      return;
+    }
+    const yes = await confirmDialog({
+      title: "Get notified when parents pay?",
+      message:
+        "Billio can let you know on this iPhone when a parent pays an invoice or marks it paid. You can change this any time in Settings.",
+      confirmLabel: "Turn on",
+      cancelLabel: "Not now",
+    });
+    if (yes) await enablePush();
+  } catch (error) {
+    console.warn("[push] Couldn't ask about notifications:", error);
+  } finally {
+    asking = false;
+  }
 }
 
 // Before signing out: stop sending this coach's notifications to this phone.

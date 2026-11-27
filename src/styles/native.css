@@ -91,3 +91,37 @@ html.native-app [contenteditable="true"] {
 html.native-app.keyboard-open .bottom-nav {
   display: none;
 }
+
+/* ── Keyboard (src/lib/native.ts sets --kb, keyboard-open and kb-lift) ──────
+   The page gets room to scroll its last fields above the keyboard. */
+html.native-app.keyboard-open body {
+  padding-bottom: var(--kb, 0px);
+}
+
+/* The popup being typed in: its bottom edge follows the keyboard up and down,
+   with the keyboard's own timing, instead of the keyboard covering it. */
+html.native-app .kb-lift {
+  padding-bottom: var(--kb, 0px);
+  transition: padding-bottom 0.35s cubic-bezier(0.38, 0.7, 0.125, 1);
+}
+
+/* A sheet taller than the space left stops just below the clock and scrolls
+   inside (100% is the room above the keyboard, which shrinks as it rises). */
+html.native-app .kb-lift-sheet > * {
+  max-height: calc(100% - var(--safe-top) - 12px);
+}
+
+/* Plain white behind the keyboard (iOS 26 keyboards are see-through). It
+   rises and falls with the keyboard, on the same timing, and never takes taps. */
+html.native-app body::after {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--kb, 0px);
+  background: #ffffff;
+  z-index: 2147483647;
+  pointer-events: none;
+  transition: height 0.35s cubic-bezier(0.38, 0.7, 0.125, 1);
+}

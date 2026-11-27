@@ -25,24 +25,72 @@ export function setUpNativeShell() {
   hapticOnSwitches();
 }
 
-// While the keyboard is up, `keyboard-open` on <html> hides the tab bar
-// (styles/native.css), as iOS apps do. Resizing is in BillioViewController.swift.
+// Keyboard, as in native apps. The screen keeps its size and the keyboard
+// slides up over it; the moment it starts moving we get its height:
+// - `--kb` on <html> is set to that height and `keyboard-open` is added
+//   (styles/native.css hides the tab bar and adds room to scroll the page).
+// - The popup being typed in gets `kb-lift`: its bottom edge slides up with the
+//   keyboard, on the keyboard's own timing, and a tall sheet stops below the
+//   clock and scrolls inside (styles/native.css).
+// - On a page, the field being typed in is scrolled just above the keyboard.
 // The bar above the keyboard (< > Done) stays: its arrows move between fields
 // and its Done closes date and dropdown pickers. The keyboard plugin hides it
 // when it loads, so it's switched back on here.
+const TYPING = "input, textarea, [contenteditable='true']";
+const KEYBOARD_MOTION_MS = 350;
+let keyboardHeight = 0;
+
 async function setUpKeyboard() {
   const { Keyboard } = await import("@capacitor/keyboard");
   await Keyboard.setAccessoryBarVisible({ isVisible: true });
   const html = document.documentElement;
-  await Keyboard.addListener("keyboardWillShow", () => html.classList.add("keyboard-open"));
-  await Keyboard.addListener("keyboardWillHide", () => html.classList.remove("keyboard-open"));
-  // When the screen shrinks above the keyboard, scroll the field being typed
-  // in just far enough to be seen (never to the middle of the screen).
-  window.addEventListener("resize", () => {
-    const active = document.activeElement as HTMLElement | null;
-    if (active?.matches("input, textarea, [contenteditable='true']")) {
-      active.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
+  await Keyboard.addListener("keyboardWillShow", ({ keyboardHeight: height }) => {
+    keyboardHeight = height;
+    html.style.setProperty("--kb", `${height}px`);
+    html.classList.add("keyboard-open");
+    const field = document.activeElement as HTMLElement | null;
+    if (field?.matches(TYPING)) keepFieldVisible(field, true);
+  });
+  await Keyboard.addListener("keyboardWillHide", () => {
+    keyboardHeight = 0;
+    html.style.setProperty("--kb", "0px");
+    html.classList.remove("keyboard-open");
+  });
+  // Moving to another field (Next, or a tap) while the keyboard is up.
+  document.addEventListener("focusin", (event) => {
+    const field = event.target as HTMLElement | null;
+    if (keyboardHeight > 0 && field?.matches?.(TYPING)) keepFieldVisible(field, false);
+  });
+}
+
+// The outermost fixed-position element around a field: the popup it's in.
+function popupAround(field: HTMLElement): HTMLElement | null {
+  let popup: HTMLElement | null = null;
+  for (let el = field.parentElement; el && el !== document.body; el = el.parentElement) {
+    if (getComputedStyle(el).position === "fixed") popup = el;
+  }
+  return popup;
+}
+
+function keepFieldVisible(field: HTMLElement, keyboardJustOpened: boolean) {
+  const popup = popupAround(field);
+  if (popup) {
+    // The popup slides up with the keyboard; once it's there, scroll the field
+    // into the part of the sheet that's still showing.
+    popup.classList.add("kb-lift");
+    if (getComputedStyle(popup).display.includes("flex")) popup.classList.add("kb-lift-sheet");
+    setTimeout(
+      () => field.scrollIntoView({ block: "nearest", behavior: "smooth" }),
+      keyboardJustOpened ? KEYBOARD_MOTION_MS : 0,
+    );
+    return;
+  }
+  // A page: scroll only as far as needed for the field to sit just above the
+  // keyboard (never to the middle of the screen), alongside the keyboard.
+  requestAnimationFrame(() => {
+    const visibleBottom = window.innerHeight - keyboardHeight - 16;
+    const overlap = field.getBoundingClientRect().bottom - visibleBottom;
+    if (overlap > 0) window.scrollBy({ top: overlap, behavior: "smooth" });
   });
 }
 

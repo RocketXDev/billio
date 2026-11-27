@@ -16,9 +16,9 @@ const config: CapacitorConfig = {
   plugins: {
     // Show a notification as a banner even while Billio is open.
     PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] },
-    // The screen shrinks above the keyboard (done in BillioViewController.swift,
-    // at the moment the keyboard starts to appear; the plugin's own resizing
-    // waited until afterwards, so popups jumped). Light keyboard to match Billio.
+    // The screen doesn't resize: popups and pages move with the keyboard in
+    // CSS (src/lib/native.ts). The plugin's resizing waited until the keyboard
+    // had finished appearing, so popups jumped. Light keyboard to match Billio.
     Keyboard: { resize: KeyboardResize.None, style: KeyboardStyle.Light },
     // Kept up until the first screen has drawn (hideSplashWhenReady in
     // src/lib/native.ts), so there's no blank flash on launch.

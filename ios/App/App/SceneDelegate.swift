@@ -8,8 +8,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         window = UIWindow(windowScene: windowScene)
-        // Shows behind the keyboard while the app's screen is shrunk above it
-        // (it was black, which showed around the keyboard's rounded corners).
+        // White, not black, behind the app (shows around the keyboard's
+        // rounded corners if the screen is ever resized).
         window?.backgroundColor = .white
         // Capacitor's screen plus in-app Stripe pop-ups (BillioViewController.swift).
         window?.rootViewController = BillioViewController()

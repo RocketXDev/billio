@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
-import { canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
+import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
 import { forgetAppStoreUser } from "../../lib/appStoreBilling";
 import { showError, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId } from "../../lib/students";
@@ -295,6 +295,15 @@ function Dashboard() {
 
   // First-visit walkthrough (components/PageTour, lib/tours.ts).
   const dashboardTour = useFirstVisitTour("dashboard", !dataLoading && !showOnboarding);
+
+  // App only: coaches who finished onboarding before payment alerts existed are
+  // asked once, a few seconds after the Dashboard settles and never on top of
+  // the walkthrough (if it opens, this waits until it's done).
+  useEffect(() => {
+    if (dataLoading || showOnboarding || dashboardTour.open) return;
+    const timer = setTimeout(() => askForPushOnce(), 3000);
+    return () => clearTimeout(timer);
+  }, [dataLoading, showOnboarding, dashboardTour.open]);
   const dashboardTourSteps: TourStep[] = [
     {
       target: '[data-tour="add-lesson"]',
@@ -738,6 +747,8 @@ function Dashboard() {
     // The notification choice also shows in Profile and Settings → Notifications.
     queryClient.invalidateQueries({ queryKey: ["coach-profile", coachId] });
     queryClient.invalidateQueries({ queryKey: ["coach-notification-settings", coachId] });
+    // App only: offer payment alerts before the walkthrough starts.
+    await askForPushOnce();
     setShowOnboarding(false);
   }
 

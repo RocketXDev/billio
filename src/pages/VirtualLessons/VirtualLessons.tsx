@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FaArrowLeft,
@@ -31,11 +31,16 @@ import {
   joinLink,
   virtualLessonsEnabledFor,
   virtualLessonsKey,
+  virtualRoom,
+  callMinutes,
+  callStart,
+  type PendingCall,
+  type StudentOption,
   type VirtualRoom,
 } from "../../lib/virtualLessons";
+import CallLessonPrompt from "./CallLessonPrompt";
 import "./VirtualLessons.css";
 
-type StudentOption = { id: string; name: string };
 type StudentRef = { id: string; student_name: string | null };
 type CoachStudentRow = { student_id: string; students: StudentRef | StudentRef[] | null };
 
@@ -198,14 +203,87 @@ export default function VirtualLessons() {
   const studentName = (id: string) => students.find((s) => s.id === id)?.name;
 
   const { data: coachRow } = useQuery({
-    queryKey: ["virtual-lessons-coach-name", coachId],
+    queryKey: ["virtual-lessons-coach", coachId],
     queryFn: async () => {
-      const { data } = await supabase.from("coaches").select("visible_name").eq("id", coachId).maybeSingle();
+      const { data } = await supabase.from("coaches").select("visible_name, default_hourly_rate").eq("id", coachId).maybeSingle();
       return data;
     },
     enabled: enabled && !!coachId,
   });
   const coachName = coachRow?.visible_name ?? "";
+
+  // ── Calls not yet in the lesson history (stage 5) ───────────────────────
+  // Ended calls in the last 14 days where someone was with the coach for at
+  // least a minute, and the coach hasn't answered "Add this lesson…?".
+  const pendingKey = ["virtual-lesson-prompts", coachId];
+  const { data: pendingCalls = [] } = useQuery({
+    queryKey: pendingKey,
+    queryFn: async (): Promise<PendingCall[]> => {
+      const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+      const { data: calls, error } = await supabase
+        .from("virtual_calls")
+        .select("id, started_at, billable_seconds, virtual_rooms(kind, title, code, student_ids)")
+        .eq("coach_id", coachId)
+        .eq("lesson_prompt_done", false)
+        .not("ended_at", "is", null)
+        .gte("billable_seconds", 60)
+        .gte("started_at", since)
+        .order("started_at", { ascending: false })
+        .limit(5);
+      if (error) throw error;
+      const ids = (calls ?? []).map((c) => c.id);
+      const { data: people } = ids.length
+        ? await supabase
+            .from("virtual_participants")
+            .select("call_id, display_name, is_coach, joined_at")
+            .in("call_id", ids)
+        : { data: [] };
+      return (calls ?? []).map((c) => {
+        const room = (Array.isArray(c.virtual_rooms) ? c.virtual_rooms[0] : c.virtual_rooms) as
+          | { kind: "personal" | "lesson"; title: string | null; code: string; student_ids: string[] }
+          | null;
+        const guestNames = [
+          ...new Set(
+            (people ?? [])
+              .filter((p) => p.call_id === c.id && !p.is_coach && p.joined_at)
+              .map((p) => String(p.display_name)),
+          ),
+        ];
+        return {
+          id: c.id,
+          started_at: c.started_at,
+          billable_seconds: c.billable_seconds,
+          roomKind: room?.kind ?? "lesson",
+          roomTitle: room?.title ?? null,
+          roomCode: room?.code ?? "",
+          roomStudentIds: room?.student_ids ?? [],
+          guestNames,
+        };
+      });
+    },
+    enabled: enabled && !!coachId,
+    staleTime: 0,
+  });
+
+  const location = useLocation();
+  const endedCallId = (location.state as { endedCallId?: string } | null)?.endedCallId;
+  const [promptCallId, setPromptCallId] = useState<string | null>(null);
+  const [dismissedAuto, setDismissedAuto] = useState(false);
+  // Straight after ending a call, its prompt opens by itself (once).
+  const autoCall = !dismissedAuto && endedCallId ? pendingCalls.find((c) => c.id === endedCallId) : undefined;
+  const promptCall = pendingCalls.find((c) => c.id === promptCallId) ?? autoCall;
+
+  function closePrompt() {
+    setPromptCallId(null);
+    setDismissedAuto(true);
+  }
+
+  async function finishPrompt(callId: string) {
+    await virtualRoom({ action: "lesson_prompt_done", callId });
+    closePrompt();
+    await queryClient.invalidateQueries({ queryKey: pendingKey });
+    queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+  }
 
   // ── New lesson room sheet ──────────────────────────────────────────────
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -287,6 +365,27 @@ export default function VirtualLessons() {
         )}
 
         {!data && !isError && <div className="ref-card vl-problem"><p>Loading…</p></div>}
+
+        {pendingCalls.length > 0 && (
+          <div className="ref-card vl-pending">
+            <h2 className="ref-card-title">Not in your history yet</h2>
+            {pendingCalls.map((c) => {
+              const start = callStart(c.started_at);
+              const when = new Date(`${start.date}T${start.time}`).toLocaleString(undefined, {
+                weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+              });
+              return (
+                <div key={c.id} className="vl-pending-row">
+                  <div className="vl-room-info">
+                    <strong>{c.guestNames.length ? c.guestNames.join(", ") : c.roomTitle || `Virtual ${term.lower}`}</strong>
+                    <small>{when} · {callMinutes(c.billable_seconds)} min</small>
+                  </div>
+                  <button type="button" className="vl-add-btn" onClick={() => setPromptCallId(c.id)}>Add</button>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {data && hours && (
           <>
@@ -381,6 +480,20 @@ export default function VirtualLessons() {
           </>
         )}
       </div>
+
+      {promptCall && (
+        <CallLessonPrompt
+          key={promptCall.id}
+          coachId={coachId}
+          call={promptCall}
+          students={students}
+          defaultRate={Number(coachRow?.default_hourly_rate ?? 0)}
+          lessonWord={term.lower}
+          lessonPlural={term.lowerPlural}
+          onClose={closePrompt}
+          onDone={finishPrompt}
+        />
+      )}
 
       {sheetOpen && (
         <div className="vl-sheet-overlay" onClick={() => !creating && setSheetOpen(false)}>

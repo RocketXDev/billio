@@ -164,3 +164,49 @@ export type GuestPoll = { status: "waiting" | "admitted" | "denied" | "left" | "
 export function normalizeRoomCode(value: string) {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 }
+
+// ── After a call: "Add this lesson to your history?" ─────────────────────────
+
+export type PendingCall = {
+  id: string;
+  started_at: string;
+  billable_seconds: number;
+  roomKind: "personal" | "lesson";
+  roomTitle: string | null;
+  roomCode: string;
+  roomStudentIds: string[];
+  guestNames: string[];
+};
+
+export type StudentOption = { id: string; name: string };
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** The call's start in this device's time: "2026-11-29" and "13:30". */
+export function callStart(iso: string) {
+  const d = new Date(iso);
+  return {
+    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
+}
+
+/** Time together, rounded to 5 minutes (at least 5, at most 3 hours). */
+export function callMinutes(seconds: number) {
+  return Math.min(180, Math.max(5, Math.round(seconds / 60 / 5) * 5));
+}
+
+/** Students to pre-select: the room's, plus names typed when joining that
+ *  match a student (full name, or a first name only one student has). */
+export function matchStudents(call: PendingCall, students: StudentOption[]) {
+  const picked = new Set(call.roomStudentIds.filter((id) => students.some((s) => s.id === id)));
+  for (const raw of call.guestNames) {
+    const name = raw.trim().toLowerCase();
+    if (!name) continue;
+    const full = students.filter((s) => s.name.trim().toLowerCase() === name);
+    const first = students.filter((s) => s.name.trim().toLowerCase().split(/\s+/)[0] === name.split(/\s+/)[0]);
+    const match = full.length === 1 ? full[0] : first.length === 1 ? first[0] : null;
+    if (match) picked.add(match.id);
+  }
+  return [...picked];
+}

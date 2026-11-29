@@ -23,6 +23,11 @@ const SINGULAR: Record<string, string> = {
   profiles: "profile",
 };
 const singular = (table: string) => SINGULAR[table] ?? table.replace(/s$/, "");
+// Many-to-one embeds whose column doesn't follow `<embed>_id` (real Postgres
+// finds these from the foreign key): "table->embed" → column.
+const EMBED_FK: Record<string, string> = {
+  "virtual_calls->virtual_rooms": "room_id",
+};
 
 let idCounter = 0;
 export const newId = (prefix = "row") => `${prefix}-${String(++idCounter).padStart(6, "0")}`;
@@ -330,7 +335,7 @@ export class FakeSupabase {
   // Many-to-one when the row carries `<embed>_id`, otherwise one-to-many via
   // the child's `<table>_id` — the FK naming Billio's schema follows.
   private related(table: string, row: Row, embedTable: string) {
-    const fk = `${singular(embedTable)}_id`;
+    const fk = EMBED_FK[`${table}->${embedTable}`] ?? `${singular(embedTable)}_id`;
     if (fk in row) {
       return row[fk] == null ? null : this.rows(embedTable).find((r) => r.id === row[fk]) ?? null;
     }

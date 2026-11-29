@@ -102,6 +102,46 @@
   height: 100%;
 }
 
+/* Enlarged video: fills the space, with the strip of others beside it (below
+   it on phones, LiveKit's own rule). */
+.vc-focus {
+  height: 100%;
+  box-sizing: border-box;
+}
+
+/* Speaker view (1:1): the other person fills the space, you in a corner. */
+.vc-speaker {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--lk-grid-gap);
+}
+
+.vc-speaker .vc-speaker-main {
+  width: 100%;
+  height: 100%;
+}
+
+.vc-speaker .vc-speaker-self {
+  position: absolute;
+  right: calc(var(--lk-grid-gap) + 12px);
+  bottom: calc(var(--lk-grid-gap) + 12px);
+  z-index: 2;
+  width: 22%;
+  max-width: 240px;
+  min-width: 110px;
+  aspect-ratio: 4 / 3;
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 600px) {
+  .vc-speaker .vc-speaker-self {
+    width: 30%;
+    aspect-ratio: 3 / 4;
+  }
+}
+
 .vc-room .lk-control-bar {
   flex-shrink: 0;
 }

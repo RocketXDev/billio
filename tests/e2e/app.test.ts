@@ -1527,3 +1527,62 @@ test("Coach call: a student waiting in the lobby can be let in", async () => {
   );
 });
 
+test("Coach call: the expand button enlarges a video and goes back to the grid", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) =>
+    body.action === "start"
+      ? {
+          url: "wss://livekit.e2e.invalid", token: "e2e", callId: "call-1", limit: "time", secondsLeft: 3600,
+          room: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "live", created_at: "2026-10-01T00:00:00Z" },
+          hours: { includedSeconds: 108000, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 108000 },
+        }
+      : { ok: true };
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  await page.context().routeWebSocket(/livekit\.e2e\.invalid/, () => {});
+  await page.context().route(/livekit\.e2e\.invalid/, () => new Promise(() => {}));
+  await page.goto(page.url().replace(/\/more$/, "/virtual-lessons/call/room-p"));
+  const tile = page.locator(".lk-participant-tile").first();
+  await tile.waitFor();
+  await tile.hover();
+  await page.locator(".lk-focus-toggle-button").first().click();
+  await page.locator(".lk-focus-layout").waitFor();
+  await page.locator(".lk-focus-layout .lk-participant-tile").first().hover();
+  await page.locator(".lk-focus-layout .lk-focus-toggle-button").first().click();
+  await page.locator(".lk-grid-layout").waitFor();
+});
+
+test("After a virtual lesson: the coach adds it to their history, pre-filled from the call", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) => (body.action === "overview" ? virtualOverview() : { ok: true });
+  fake.db.virtual_rooms = [
+    { id: "room-1", coach_id: "coach-1", kind: "lesson", title: "Jump practice", code: "ABC234", student_ids: ["student-1"], status: "open" },
+  ];
+  fake.db.virtual_calls = [
+    { id: "call-9", coach_id: "coach-1", room_id: "room-1", started_at: "2026-10-14T15:00:00Z", ended_at: "2026-10-14T16:00:00Z",
+      billable_seconds: 3540, lesson_prompt_done: false },
+  ];
+  fake.db.virtual_participants = [
+    { id: "vp-1", call_id: "call-9", coach_id: "coach-1", identity: "guest-1", display_name: "Liam", is_coach: false, status: "left", joined_at: "2026-10-14T15:01:00Z" },
+  ];
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByText("Not in your history yet").waitFor();
+  await page.locator(".vl-pending-row").getByRole("button", { name: "Add" }).click();
+  await page.getByRole("heading", { name: "Add this lesson to your history?" }).waitFor();
+  // The room's student (Ava) and the matched name (Liam) are both picked.
+  assert.equal(await page.locator(".vl-sheet .vl-student.on").count(), 2);
+  assert.equal(await page.locator("#vl-prompt-minutes").inputValue(), "60");
+  assert.equal(await page.locator("#vl-prompt-time").inputValue(), "09:00");
+  await page.getByRole("button", { name: "Add 2 lessons" }).click();
+  await waitFor(
+    () => fake.requests("POST", "fn:virtual-room").some((r: any) => r.body?.action === "lesson_prompt_done" && r.body?.callId === "call-9"),
+    "prompt answered",
+  );
+  const added = fake.rows("lessons").filter((l: any) => l.lesson_type === "Virtual lesson");
+  assert.deepEqual(added.map((l: any) => l.student_id).sort(), ["student-1", "student-2"]);
+  assert.equal(added[0].lesson_date, "2026-10-14");
+  assert.equal(added[0].duration_minutes, 60);
+  assert.equal(added[0].rate, 60);
+});
+

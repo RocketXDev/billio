@@ -1,18 +1,24 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { FaThLarge, FaUser } from "react-icons/fa";
 import "@livekit/components-styles";
 import "./VirtualCall.css";
 import { Track, type DisconnectReason } from "livekit-client";
 import {
+  CarouselLayout,
   Chat,
   ConnectionStateToast,
   ControlBar,
+  FocusLayout,
+  FocusLayoutContainer,
   GridLayout,
   LayoutContextProvider,
   LiveKitRoom,
   ParticipantTile,
   RoomAudioRenderer,
   useCreateLayoutContext,
+  usePinnedTracks,
   useTracks,
+  type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import { showWarning } from "../../lib/notify";
 
@@ -46,10 +52,47 @@ type Props = {
   side?: ReactNode;
 };
 
+// 1:1 calls open in "speaker" view (the other person full screen, you in a
+// corner), like FaceTime; the Grid button switches to side by side. The
+// choice is remembered on this device.
+type Layout = "speaker" | "grid";
+const LAYOUT_KEY = "billio-call-layout";
+
+function savedLayout(): Layout {
+  try {
+    return localStorage.getItem(LAYOUT_KEY) === "grid" ? "grid" : "speaker";
+  } catch {
+    return "speaker";
+  }
+}
+
+const sameTrack = (a?: TrackReferenceOrPlaceholder, b?: TrackReferenceOrPlaceholder) =>
+  !!a && !!b && a.participant.identity === b.participant.identity && a.source === b.source;
+
 function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isCoach" | "top" | "banner" | "side">) {
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
   const layout = useCreateLayoutContext();
   const showChat = layout.widget.state?.showChat ?? false;
+  // The expand button on a video enlarges it, with everyone else in a strip;
+  // pressing it again goes back to the grid.
+  const focused = usePinnedTracks(layout)?.[0];
+  const others = focused ? tracks.filter((track) => !sameTrack(track, focused)) : tracks;
+
+  const [preferred, setPreferred] = useState<Layout>(savedLayout);
+  const remote = tracks.find((track) => !track.participant.isLocal);
+  const local = tracks.find((track) => track.participant.isLocal);
+  const oneToOne = tracks.length === 2 && !!remote && !!local;
+  const speaker = !focused && oneToOne && preferred === "speaker";
+
+  function switchLayout() {
+    const next: Layout = preferred === "speaker" ? "grid" : "speaker";
+    setPreferred(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Not remembered; still switches.
+    }
+  }
 
   return (
     <LayoutContextProvider value={layout}>
@@ -59,14 +102,36 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
             <img src="/logo-white.png" alt="" className="vc-logo" />
             <span>{title}</span>
           </div>
-          <div className="vc-top-tools">{top}</div>
+          <div className="vc-top-tools">
+            {oneToOne && !focused && (
+              <button type="button" className="vc-btn" onClick={switchLayout} aria-label={speaker ? "Grid view" : "Speaker view"}>
+                {speaker ? <FaThLarge /> : <FaUser />}
+                <span className="vc-btn-label">{speaker ? "Grid" : "Speaker"}</span>
+              </button>
+            )}
+            {top}
+          </div>
         </header>
         {banner}
         <div className="vc-main">
           <div className="vc-grid">
-            <GridLayout tracks={tracks}>
-              <ParticipantTile />
-            </GridLayout>
+            {speaker && remote && local ? (
+              <div className="vc-speaker">
+                <ParticipantTile trackRef={remote} className="vc-speaker-main" />
+                <ParticipantTile trackRef={local} className="vc-speaker-self" />
+              </div>
+            ) : focused ? (
+              <FocusLayoutContainer className="vc-focus">
+                <CarouselLayout tracks={others}>
+                  <ParticipantTile />
+                </CarouselLayout>
+                <FocusLayout trackRef={focused} />
+              </FocusLayoutContainer>
+            ) : (
+              <GridLayout tracks={tracks}>
+                <ParticipantTile />
+              </GridLayout>
+            )}
           </div>
           {side}
           <Chat className="vc-chat" style={showChat ? undefined : { display: "none" }} />

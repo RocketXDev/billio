@@ -52,10 +52,11 @@ export type AppSession = {
 export async function openApp(
   fake: FakeSupabase,
   path: string,
-  options: { storage?: Record<string, string | null> } = {}
+  options: { storage?: Record<string, string | null>; viewport?: { width: number; height: number }; deviceScaleFactor?: number } = {}
 ): Promise<AppSession> {
   const context = await browser!.newContext({
-    viewport: { width: 1280, height: 900 },
+    viewport: options.viewport ?? { width: 1280, height: 900 },
+    deviceScaleFactor: options.deviceScaleFactor ?? 1,
     timezoneId: "America/Denver",
   });
   await context.clock.setFixedTime(NOW);

@@ -1073,7 +1073,7 @@ test("If the status check fails, Payments offers a retry and stays on the page",
   await page.getByRole("button", { name: "Set up card payments" }).waitFor();
 });
 
-test("Accept Payments sits right under Group Lessons and can't be pinned", async () => {
+test("Accept Payments sits under Group Lessons and Virtual Lessons, and can't be pinned", async () => {
   const fake = seedWorld();
   fake.functionResponses["connect-account"] = () => connectStatus("not_started");
   app = await openApp(fake, "/more");
@@ -1081,7 +1081,8 @@ test("Accept Payments sits right under Group Lessons and can't be pinned", async
   await page.locator(".more-card", { hasText: "Accept Payments" }).waitFor();
   const titles = await page.locator(".more-card h3").allInnerTexts();
   const group = titles.findIndex((t) => t.startsWith("Group"));
-  assert.equal(titles[group + 1], "Accept Payments");
+  assert.equal(titles[group + 1], "Virtual Lessons");
+  assert.equal(titles[group + 2], "Accept Payments");
   assert.equal(await page.locator(".more-card", { hasText: "Accept Payments" }).locator(".more-pin-btn").count(), 0);
   assert.equal(await page.locator(".more-list-item", { hasText: "Payments" }).count(), 0, "not in Account any more");
 });
@@ -1411,17 +1412,18 @@ const virtualOverview = (plan = "pro", extra: Record<string, unknown> = {}) => (
   ...extra,
 });
 
-test("Virtual Lessons: first in More, showing the coach's rooms and hours", async () => {
+test("Virtual Lessons: in More under Group Lessons, showing the coach's rooms and hours", async () => {
   const fake = seedWorld();
   fake.functionResponses["virtual-room"] = () => virtualOverview();
   app = await openApp(fake, "/more");
   const { page } = app;
-  const firstTool = page.locator('[data-tour="more-tools"] .more-card').first();
-  await firstTool.waitFor();
-  assert.match(await firstTool.innerText(), /Virtual Lessons/);
+  const card = page.locator(".more-card", { hasText: "Virtual Lessons" });
+  await card.waitFor();
+  const titles = await page.locator(".more-card h3").allInnerTexts();
+  assert.equal(titles[titles.findIndex((t) => t.startsWith("Group")) + 1], "Virtual Lessons");
   // Not pinnable while it's new (like Accept Payments).
-  assert.equal(await firstTool.locator(".more-pin-btn").count(), 0);
-  await firstTool.click();
+  assert.equal(await card.locator(".more-pin-btn").count(), 0);
+  await card.click();
 
   await page.getByText("2.5", { exact: true }).waitFor();
   assert.match(await page.locator(".vl-hours-head").innerText(), /2\.5 of 30 hours used/);

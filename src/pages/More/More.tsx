@@ -61,7 +61,7 @@ export default function More() {
   const showPayments = paymentsEnabled && paymentsAvailable;
 
   // Virtual lessons: open to every plan (Free coaches see how to get hours on
-  // the page itself); listed first while it's new.
+  // the page itself). Order: Group Lessons, Virtual Lessons, Accept Payments.
   const virtualTool: DashboardTool = {
     slug: "virtual-lessons",
     icon: <FaVideo />,
@@ -69,12 +69,12 @@ export default function More() {
     desc: `Video ${term.lowerPlural} students join from a link, no account needed.`,
     free: true,
   };
-  const tools = [
-    ...(virtualLessonsEnabledFor(coachId) ? [virtualTool] : []),
-    ...DASHBOARD_TOOLS.flatMap((tool) =>
-      tool.slug === "group-lessons" && showPayments ? [tool, PAYMENTS_TOOL] : [tool]
-    ),
-  ];
+  const showVirtual = virtualLessonsEnabledFor(coachId);
+  const tools = DASHBOARD_TOOLS.flatMap((tool) =>
+    tool.slug === "group-lessons"
+      ? [tool, ...(showVirtual ? [virtualTool] : []), ...(showPayments ? [PAYMENTS_TOOL] : [])]
+      : [tool]
+  );
 
   // First-visit walkthrough (components/PageTour, lib/tours.ts).
   const moreTour = useFirstVisitTour("more", !planLoading && !widgetsLoading);

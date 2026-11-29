@@ -1,0 +1,382 @@
+/* VIRTUAL LESSON CALL + JOIN PAGES (loaded only with them; see VirtualCall.tsx).
+   Dark, like other video apps. Billio's purple replaces LiveKit's blue. */
+
+.vc-scope {
+  --lk-accent-bg: #4338ff;
+  --lk-accent2: #5a51ff;
+  --lk-accent3: #6c64ff;
+  --lk-accent4: #3b33d9;
+  --vc-bg: #111118;
+  --vc-panel: #1c1c26;
+  --vc-line: rgba(255, 255, 255, 0.1);
+  --vc-muted: rgba(255, 255, 255, 0.65);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+/* Billio's site-wide button and form styles (90%-wide, 50px-tall purple
+   buttons; column forms) would reach LiveKit's controls. Undo them here at the
+   lowest priority (:where), so LiveKit's own .lk-* rules still apply. */
+:where(.vc-scope) button {
+  width: auto;
+  height: auto;
+  margin: 0;
+  font-weight: inherit;
+  color: inherit;
+  background-color: transparent;
+  border-radius: 0;
+}
+
+:where(.vc-scope) form {
+  display: block;
+  width: auto;
+  gap: 0;
+}
+
+/* ── The call ── */
+.vc-room {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  background: var(--vc-bg);
+  color: #fff;
+}
+
+.vc-layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.vc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--vc-line);
+}
+
+.vc-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.vc-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-logo {
+  height: 22px;
+  width: auto;
+  flex-shrink: 0;
+}
+
+.vc-top-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.vc-main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.vc-grid {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.vc-room .lk-control-bar {
+  flex-shrink: 0;
+}
+
+@media (max-width: 600px) {
+  .vc-room .lk-chat {
+    top: env(safe-area-inset-top, 0px);
+    z-index: 5;
+  }
+}
+
+/* ── Our buttons (top bar, lobby, people) ── */
+.vc-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--vc-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.vc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.vc-btn-primary {
+  border-color: transparent;
+  background: var(--lk-accent-bg);
+}
+
+.vc-btn-danger {
+  border-color: transparent;
+  background: #e5243b;
+}
+
+.vc-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #111;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vc-timer {
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 600px) {
+  .vc-top {
+    padding: 8px 10px;
+  }
+
+  .vc-btn-label {
+    display: none;
+  }
+
+  .vc-top-tools .vc-btn {
+    padding: 8px 10px;
+  }
+}
+
+.vc-timer.warn {
+  background: #f59e0b;
+  color: #111;
+}
+
+/* ── Lobby requests (coach) ── */
+.vc-lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #2a2340;
+  border-bottom: 1px solid var(--vc-line);
+}
+
+.vc-lobby-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.vc-lobby-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-lobby-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ── People panel (coach) ── */
+.vc-side {
+  width: 300px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  background: var(--vc-panel);
+  border-left: 1px solid var(--vc-line);
+  padding: 12px;
+}
+
+@media (max-width: 600px) {
+  .vc-side {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    z-index: 4;
+    border-left: none;
+  }
+}
+
+.vc-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-weight: 700;
+}
+
+.vc-person {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--vc-line);
+  font-size: 14px;
+}
+
+.vc-person-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.vc-person-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-person-name small {
+  color: var(--vc-muted);
+}
+
+.vc-person-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* ── Full-screen messages (starting, waiting, ended…) ── */
+.vc-screen {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  background: var(--vc-bg);
+  color: #fff;
+}
+
+.vc-screen-logo {
+  height: 30px;
+  width: auto;
+  margin-bottom: 28px;
+}
+
+.vc-card {
+  width: min(100%, 480px);
+  box-sizing: border-box;
+  text-align: center;
+}
+
+.vc-card h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.vc-card p {
+  margin: 0 0 18px;
+  color: var(--vc-muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.vc-card .vc-btn {
+  padding: 12px 18px;
+  font-size: 15px;
+}
+
+.vc-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.vc-spinner {
+  width: 34px;
+  height: 34px;
+  margin: 8px auto 18px;
+  border-radius: 50%;
+  border: 3px solid rgba(255, 255, 255, 0.15);
+  border-top-color: var(--lk-accent-bg);
+  animation: vcSpin 0.9s linear infinite;
+}
+
+@keyframes vcSpin {
+  to { transform: rotate(360deg); }
+}
+
+.vc-code-form {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.vc-code-input {
+  flex: 1;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 13px 14px;
+  border: 1px solid var(--vc-line);
+  border-radius: 12px;
+  background: var(--vc-panel);
+  color: #fff;
+  font-size: 20px;
+  letter-spacing: 3px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.vc-prejoin-note {
+  margin: 0 0 4px;
+  color: var(--vc-muted);
+  font-size: 14px;
+}
+
+.vc-screen .lk-prejoin {
+  background: transparent;
+  padding: 8px 0 0;
+}
+
+.vc-screen .lk-prejoin .lk-username-container input,
+.vc-screen .lk-prejoin .lk-join-button {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  font-size: 16px;
+}

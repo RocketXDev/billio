@@ -36,6 +36,8 @@ import {
 import "./VirtualLessons.css";
 
 type StudentOption = { id: string; name: string };
+type StudentRef = { id: string; student_name: string | null };
+type CoachStudentRow = { student_id: string; students: StudentRef | StudentRef[] | null };
 
 async function copyText(text: string) {
   try {
@@ -81,6 +83,31 @@ async function shareRoom(room: VirtualRoom, coachName: string): Promise<"shared"
   return "copied";
 }
 
+function StartButton({ room }: { room: VirtualRoom }) {
+  const navigate = useNavigate();
+  const live = room.status === "live";
+  return (
+    <button
+      type="button"
+      className={`vl-start-btn${live ? " live" : ""}`}
+      onClick={() => {
+        // The App Store app needs camera access added in its next version
+        // (1.0.1) before it can host calls.
+        if (isNativeApp) {
+          showWarning(
+            "For now, start calls from a computer or from Safari on your phone at mybillioapp.com. Calls in the iPhone app are coming in the next update.",
+            "Start from a browser",
+          );
+          return;
+        }
+        navigate(`/virtual-lessons/call/${room.id}`);
+      }}
+    >
+      <FaVideo /> {live ? "Rejoin call" : "Start call"}
+    </button>
+  );
+}
+
 function RoomLink({ room, coachName }: { room: VirtualRoom; coachName: string }) {
   const [copied, setCopied] = useState(false);
   const [shareNote, setShareNote] = useState("");
@@ -122,6 +149,7 @@ function RoomLink({ room, coachName }: { room: VirtualRoom; coachName: string })
         </button>
       </div>
       {shareNote && <p className="vl-note vl-note-center">{shareNote}</p>}
+      <StartButton room={room} />
     </>
   );
 }
@@ -138,6 +166,8 @@ export default function VirtualLessons() {
     queryFn: fetchVirtualOverview,
     enabled: enabled,
     retry: false,
+    // Always fresh: a call may have just started or ended.
+    staleTime: 0,
   });
 
   // Same query (and columns) as Group Lessons, so they share the cache.
@@ -149,7 +179,7 @@ export default function VirtualLessons() {
         .select("student_id, students(id, student_name)")
         .eq("coach_id", coachId);
       if (error) throw error;
-      return data ?? [];
+      return (data ?? []) as unknown as CoachStudentRow[];
     },
     enabled: enabled && !!coachId,
   });
@@ -157,7 +187,7 @@ export default function VirtualLessons() {
   const students: StudentOption[] = useMemo(
     () =>
       (coachStudentsData ?? [])
-        .map((row: any) => {
+        .map((row: CoachStudentRow) => {
           const student = Array.isArray(row.students) ? row.students[0] : row.students;
           return student ? { id: student.id, name: student.student_name || "Student" } : null;
         })

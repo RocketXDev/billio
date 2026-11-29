@@ -1461,3 +1461,69 @@ test("Virtual Lessons: a Free coach is pointed to Pro", async () => {
   await waitFor(() => page.url().endsWith("/upgrade"), "opened Upgrade");
 });
 
+test("Joining: a code typed at /join opens that lesson, and a wrong code says so", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-join"] = (body: any) =>
+    body.code === "ABC234"
+      ? { title: null, coachName: "Coach Anna", live: true }
+      : { error: "No virtual lesson with that code.", code: "not_found" };
+  app = await openApp(fake, "/join");
+  const { page } = app;
+  await page.getByLabel("Lesson code").fill("abc-234");
+  await page.getByRole("button", { name: "Join" }).click();
+  await page.getByText("Coach Anna's virtual lesson").waitFor();
+  assert.ok(page.url().endsWith("/join/ABC234"));
+  await page.goto(page.url().replace(/join\/.*/, "join/ZZZ999"));
+  await page.getByText("That code didn't work").waitFor();
+});
+
+test("Joining: a student asks to join with their name and waits for the coach", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-join"] = (body: any) => {
+    if (body.action === "lookup") return { title: "Jump practice", coachName: "Coach Anna", live: true };
+    if (body.action === "request") return { participantId: "p-1", guestKey: "key-1", status: "waiting" };
+    if (body.action === "poll") return { status: "waiting" };
+    return {};
+  };
+  app = await openApp(fake, "/join/ABC234");
+  const { page } = app;
+  await page.getByText("Jump practice").waitFor();
+  await page.locator(".lk-prejoin input").first().fill("Ava Parker");
+  await page.getByRole("button", { name: "Ask to join" }).click();
+  await page.getByText("Waiting to be let in").waitFor();
+  const request = fake.requests("POST", "fn:virtual-join").find((r: any) => r.body?.action === "request");
+  assert.equal(request?.body?.name, "Ava Parker");
+  assert.equal(request?.body?.code, "ABC234");
+  await waitFor(
+    () => fake.requests("POST", "fn:virtual-join").some((r: any) => r.body?.action === "poll" && r.body?.guestKey === "key-1"),
+    "checking whether the coach let them in",
+  );
+});
+
+test("Coach call: a student waiting in the lobby can be let in", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) =>
+    body.action === "start"
+      ? {
+          url: "wss://livekit.e2e.invalid", token: "e2e", callId: "call-1", limit: "time", secondsLeft: 3600,
+          room: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "live", created_at: "2026-10-01T00:00:00Z" },
+          hours: { includedSeconds: 108000, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 108000 },
+        }
+      : { ok: true };
+  fake.db.virtual_participants = [
+    { id: "vp-1", call_id: "call-1", identity: "guest-1", display_name: "Ava Parker", is_coach: false, status: "waiting", requested_at: "2026-10-14T10:00:00Z" },
+  ];
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  // No LiveKit in tests: hold its connection open so the call screen stays up.
+  await page.context().routeWebSocket(/livekit\.e2e\.invalid/, () => {});
+  await page.context().route(/livekit\.e2e\.invalid/, () => new Promise(() => {}));
+  await page.goto(page.url().replace(/\/more$/, "/virtual-lessons/call/room-p"));
+  await page.getByText("wants to join").waitFor();
+  await page.getByRole("button", { name: "Admit" }).click();
+  await waitFor(
+    () => fake.requests("POST", "fn:virtual-room").some((r: any) => r.body?.action === "admit" && r.body?.participantId === "vp-1"),
+    "Ava let in",
+  );
+});
+

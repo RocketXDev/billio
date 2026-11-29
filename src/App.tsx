@@ -46,6 +46,8 @@ const PdfInvoice = lazyPage(() => import("./pages/PdfInvoice/PdfInvoice"));
 const Referrals = lazyPage(() => import("./pages/Referrals/Referrals"));
 const Payments = lazyPage(() => import("./pages/Payments/Payments"));
 const VirtualLessons = lazyPage(() => import("./pages/VirtualLessons/VirtualLessons"));
+const CoachCall = lazyPage(() => import("./pages/VirtualCall/CoachCall"));
+const JoinCall = lazyPage(() => import("./pages/VirtualCall/JoinCall"));
 
 const SITE_URL = "https://www.mybillioapp.com";
 
@@ -234,6 +236,9 @@ function App() {
       <Route path="/blog/:slug" element={<BlogPost />} />
       <Route path="/mark-invoice-paid" element={<MarkInvoicePaid />} />
       <Route path="/pay" element={<MarkInvoicePaid />} />
+      {/* Students join virtual lessons here: no account needed. */}
+      <Route path="/join" element={<JoinCall />} />
+      <Route path="/join/:code" element={<JoinCall />} />
 
       <Route
         path="/app"
@@ -315,6 +320,14 @@ function App() {
             <DesktopLayout>
               <Payments />
             </DesktopLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/virtual-lessons/call/:roomId"
+        element={
+          <ProtectedRoute>
+            <CoachCall />
           </ProtectedRoute>
         }
       />

@@ -21,8 +21,8 @@ function syncStaticPages(): Plugin {
       for (const page of pages) {
         const path = join('dist', page)
         const html = readFileSync(path, 'utf8')
-          .replace(/\/assets\/index-[\w-]+\.js/g, js)
-          .replace(/\/assets\/index-[\w-]+\.css/g, css)
+          .replace(/\/assets\/index[.-][\w-]+\.js/g, js)
+          .replace(/\/assets\/index[.-][\w-]+\.css/g, css)
         writeFileSync(path, html)
       }
     },
@@ -44,6 +44,20 @@ function codeTime() {
 export default defineConfig({
   plugins: [react(), syncStaticPages()],
   define: { __APP_CODE_TIME__: JSON.stringify(codeTime() || new Date().toISOString()) },
-  // The entry bundle is about 517 kB (149 kB gzipped); pages are already lazy.
-  build: { chunkSizeWarningLimit: 600 },
+  build: {
+    // The entry bundle is about 517 kB (149 kB gzipped); pages are already lazy.
+    chunkSizeWarningLimit: 600,
+    // "name.hash" rather than Vite's "name-hash": changed in Nov 2026 so every
+    // file got a new address once. Some browsers had saved the website's page
+    // under a code file's address for a year (vercel.json used to send the page
+    // for missing files, marked "immutable"), and a new address is the only
+    // thing that gets them past it. Keep it unless that happens again.
+    rollupOptions: {
+      output: {
+        entryFileNames: 'assets/[name].[hash].js',
+        chunkFileNames: 'assets/[name].[hash].js',
+        assetFileNames: 'assets/[name].[hash][extname]',
+      },
+    },
+  },
 })

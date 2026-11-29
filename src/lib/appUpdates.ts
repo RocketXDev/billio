@@ -35,6 +35,28 @@ declare const __APP_CODE_TIME__: string;
 const CHECK_EVERY_MS = 10 * 60 * 1000;
 const APPLY_CHECK_LIMIT_MS = 1500;
 let checking = false;
+
+// Timestamps kept in localStorage, which survives the reload into new code.
+const SWITCHED_KEY = "billio-update-switched-at";
+const SWITCH_GUARD_MS = 60 * 1000;
+const DOWNLOADING_KEY = "billio-update-downloading-at";
+const DOWNLOAD_GUARD_MS = 2 * 60 * 1000;
+
+function readStamp(key: string) {
+  try {
+    return Number(localStorage.getItem(key) ?? 0);
+  } catch {
+    return 0;
+  }
+}
+
+function writeStamp(key: string, value = Date.now()) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // Storage blocked: the in-memory guards still apply.
+  }
+}
 let lastCheck = 0;
 
 /** On a fresh launch, before the launch screen fades: switches to web code
@@ -43,14 +65,19 @@ let lastCheck = 0;
  *  takes longer than 1.5 s, so it can't hold up the launch. */
 export async function applyDownloadedUpdate(): Promise<boolean> {
   if (!isNativeApp) return false;
+  // Never switch twice in a row: if the code we just switched to wants to
+  // switch again (e.g. two copies of one update), open normally instead.
+  if (Date.now() - readStamp(SWITCHED_KEY) < SWITCH_GUARD_MS) return false;
   const attempt = (async () => {
     const { CapacitorUpdater } = await updaterModule();
     const [{ bundles }, { bundle }] = await Promise.all([CapacitorUpdater.list(), CapacitorUpdater.current()]);
-    // Downloaded and never started yet ("pending"); the newest one wins.
+    // Downloaded and never started yet ("pending"), and not the version
+    // already running (a second copy of it); the newest one wins.
     const waiting = bundles
-      .filter((b) => b.status === "pending" && b.id !== bundle.id)
+      .filter((b) => b.status === "pending" && b.id !== bundle.id && b.version !== bundle.version)
       .sort((a, b) => b.downloaded.localeCompare(a.downloaded))[0];
     if (!waiting) return false;
+    writeStamp(SWITCHED_KEY);
     await CapacitorUpdater.set({ id: waiting.id });
     return true;
   })().catch((error) => {
@@ -68,6 +95,14 @@ export async function confirmAppLoaded() {
   try {
     const { CapacitorUpdater } = await updaterModule();
     await CapacitorUpdater.notifyAppReady();
+    // Leftover copies of the version now running (from a doubled download)
+    // are never needed: remove them.
+    const [{ bundles }, { bundle }] = await Promise.all([CapacitorUpdater.list(), CapacitorUpdater.current()]);
+    for (const extra of bundles) {
+      if (extra.id !== bundle.id && extra.version === bundle.version && extra.status !== "deleted") {
+        await CapacitorUpdater.delete({ id: extra.id }).catch(() => undefined);
+      }
+    }
   } catch (error) {
     console.warn("[update] notifyAppReady failed:", error);
   }
@@ -105,11 +140,14 @@ export async function checkForAppUpdate() {
     const running = Date.parse(__APP_CODE_TIME__);
     if (!(published > running)) return;
 
+    // One download at a time, even across reloads.
+    if (Date.now() - readStamp(DOWNLOADING_KEY) < DOWNLOAD_GUARD_MS) return;
     const { bundles } = await CapacitorUpdater.list();
     const earlier = bundles.find((b) => b.version === manifest.version);
     // Already downloaded and waiting, or it failed to start before and was
     // rolled back (not tried again).
     if (earlier && earlier.status !== "deleted") return;
+    writeStamp(DOWNLOADING_KEY);
     const downloaded = await CapacitorUpdater.download({
       url: new URL(manifest.url, BASE).href,
       version: manifest.version,
@@ -121,6 +159,7 @@ export async function checkForAppUpdate() {
         await CapacitorUpdater.delete({ id: old.id }).catch(() => undefined);
       }
     }
+    writeStamp(DOWNLOADING_KEY, 0);
     console.info(`[update] ${manifest.version} downloaded; it starts on the next fresh launch`);
   } catch (error) {
     console.warn("[update] Update check failed:", error);

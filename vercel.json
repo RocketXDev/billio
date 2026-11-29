@@ -1,4 +1,5 @@
 {
+  "buildCommand": "npm run build && node scripts/build-app-update.mjs",
   "rewrites": [
     {
       "source": "/(.*)",

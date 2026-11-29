@@ -21,6 +21,10 @@ if (!String(env.VITE_SUPABASE_URL ?? "").startsWith("https://")) {
   problems.push("VITE_SUPABASE_URL is missing.");
 }
 
+if (String(env.VITE_APP_UPDATE_BASE ?? "").trim()) {
+  problems.push("VITE_APP_UPDATE_BASE is set: it's for simulator testing only. Remove it from your .env files.");
+}
+
 if (problems.length) {
   console.error("\niPhone build stopped: the app settings aren't production-ready.\n");
   for (const problem of problems) console.error(`  • ${problem}`);

@@ -13,6 +13,8 @@ import ErrorBoundary from './components/ErrorBoundary/ErrorBoundary'
 import { installGlobalErrorHandlers } from './lib/globalErrors'
 import { hideSplashWhenReady, setUpNativeShell } from './lib/native'
 import NoticeHost from './components/NoticeHost/NoticeHost'
+import UpdateGate from './components/UpdateGate/UpdateGate'
+import { applyDownloadedUpdate, confirmAppLoaded } from './lib/appUpdates'
 
 installGlobalErrorHandlers()
 setUpNativeShell()
@@ -27,10 +29,19 @@ createRoot(document.getElementById('root')!).render(
       </BrowserRouter>
       {/* Outside the boundary so popups still work if a page crashes. */}
       <NoticeHost />
+      {/* iPhone app: live updates and the "Update Billio" screen. */}
+      <UpdateGate />
     </QueryClientProvider>
   </StrictMode>,
 )
 
 
-// iPhone app: fade the launch screen once the first screen has drawn.
-hideSplashWhenReady()
+// iPhone app: if a live update was downloaded earlier, switch to it now,
+// under the launch screen (lib/appUpdates.ts). Otherwise fade the launch
+// screen once the first screen has drawn, and confirm this version of the web
+// code started fine (a live update that never gets this far is rolled back).
+applyDownloadedUpdate().then((switching) => {
+  if (switching) return
+  hideSplashWhenReady()
+  confirmAppLoaded()
+})

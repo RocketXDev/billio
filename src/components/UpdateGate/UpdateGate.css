@@ -1,0 +1,55 @@
+/* "Update Billio" screen (App Store app only): covers everything, including
+   popups, until the coach updates from the App Store. */
+.update-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483646;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f6f7fb;
+}
+
+.update-gate-card {
+  width: 100%;
+  max-width: 360px;
+  padding: 32px 24px;
+  border-radius: 24px;
+  background: #ffffff;
+  box-shadow: 0 12px 40px rgba(30, 27, 75, 0.12);
+  text-align: center;
+}
+
+.update-gate-logo {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  margin: 0 auto 16px;
+  display: block;
+}
+
+.update-gate-card h1 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #1e1b4b;
+}
+
+.update-gate-card p {
+  margin: 0 0 24px;
+  font-size: 16px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.update-gate-card button {
+  width: 100%;
+  min-height: 50px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #4338ff, #3b33d9);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+}

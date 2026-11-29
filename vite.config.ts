@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { defineConfig, type Plugin } from 'vite'
@@ -28,9 +29,21 @@ function syncStaticPages(): Plugin {
   }
 }
 
+// When the code being built was committed (falls back to now without git).
+// The iPhone app only takes a live update whose code is newer than its own
+// (src/lib/appUpdates.ts; scripts/build-app-update.mjs reads it the same way).
+function codeTime() {
+  try {
+    return execSync('git log -1 --format=%cI', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim()
+  } catch {
+    return ''
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), syncStaticPages()],
+  define: { __APP_CODE_TIME__: JSON.stringify(codeTime() || new Date().toISOString()) },
   // The entry bundle is about 517 kB (149 kB gzipped); pages are already lazy.
   build: { chunkSizeWarningLimit: 600 },
 })

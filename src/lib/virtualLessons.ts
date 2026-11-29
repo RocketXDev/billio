@@ -210,3 +210,27 @@ export function matchStudents(call: PendingCall, students: StudentOption[]) {
   }
   return [...picked];
 }
+
+// ── Buying hours (stage 8) ───────────────────────────────────────────────────
+// Bought hours never expire; for Pro they're used after the month's 30.
+// Prices: Pro about what an hour costs Billio, Free about twice that. Keep in
+// step with buy-virtual-hours (Stripe, which sets the real price) and
+// revenuecat-webhook (Apple products).
+
+export type HourPack = {
+  pack: "10" | "30";
+  hours: number;
+  webPrice: { pro: string; free: string };
+  appleProduct: { pro: string; free: string };
+};
+
+export const HOUR_PACKS: HourPack[] = [
+  { pack: "10", hours: 10, webPrice: { pro: "$2.99", free: "$5.99" }, appleProduct: { pro: "billio_video_10h_pro", free: "billio_video_10h" } },
+  { pack: "30", hours: 30, webPrice: { pro: "$7.99", free: "$15.99" }, appleProduct: { pro: "billio_video_30h_pro", free: "billio_video_30h" } },
+];
+
+/** Website: opens Stripe Checkout for a pack (the page reloads when it's done). */
+export async function buyHoursOnWeb(pack: HourPack["pack"]) {
+  const { url } = await invoke<{ url: string }>("buy-virtual-hours", { pack, origin: window.location.origin });
+  window.location.href = url;
+}

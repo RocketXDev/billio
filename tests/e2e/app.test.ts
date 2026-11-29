@@ -1586,3 +1586,31 @@ test("After a virtual lesson: the coach adds it to their history, pre-filled fro
   assert.equal(added[0].rate, 60);
 });
 
+test("Buying hours: a Pro coach picks a pack, pays on Stripe and comes back to a thank-you", async () => {
+  const fake = seedWorld();
+  let returnUrl = "";
+  fake.functionResponses["virtual-room"] = () => virtualOverview();
+  fake.functionResponses["buy-virtual-hours"] = (body: any) => ({ url: returnUrl.replace("ORIGIN", body.origin) });
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  returnUrl = "ORIGIN/virtual-lessons?hours=bought";
+  await page.getByRole("button", { name: "Buy more hours" }).click();
+  await page.getByRole("button", { name: /10 hours\s*\$2\.99/ }).waitFor();
+  await page.getByRole("button", { name: /30 hours\s*\$7\.99/ }).click();
+  await page.getByText("Thanks for your purchase!").waitFor();
+  const buy = fake.requests("POST", "fn:buy-virtual-hours")[0];
+  assert.equal(buy?.body?.pack, "30");
+  assert.ok(!page.url().includes("hours="), "the thank-you isn't repeated on refresh");
+});
+
+test("Buying hours: a Free coach sees Free prices and Pro's included hours", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = () => virtualOverview("free");
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByRole("button", { name: "Buy hours" }).click();
+  await page.getByRole("button", { name: /10 hours\s*\$5\.99/ }).waitFor();
+  await page.getByRole("button", { name: /30 hours\s*\$15\.99/ }).waitFor();
+  await page.locator(".vl-pro-nudge").getByText("30 hours every month").waitFor();
+});
+

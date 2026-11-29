@@ -60,7 +60,8 @@ function Countdown({ deadline, onTimeUp }: { deadline: number; onTimeUp: () => v
       if (seconds <= WARN_AT_SECONDS && !warned) {
         warned = true;
         haptic("warning");
-        showWarning("This call ends in 5 minutes.", "5 minutes left");
+        const mins = Math.max(1, Math.ceil(seconds / 60));
+        showWarning(`This call ends in ${mins} minute${mins === 1 ? "" : "s"}.`, `${mins} minute${mins === 1 ? "" : "s"} left`);
       }
       if (seconds <= 0 && !fired) {
         fired = true;

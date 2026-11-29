@@ -86,6 +86,36 @@ export async function buyPro(coachId: string, offer: ProOffer): Promise<Purchase
   }
 }
 
+/** An hour pack as Apple sells it here, with Apple's local price. */
+export type HourPackOffer = { productId: string; price: string; product: unknown };
+
+/** Virtual lesson hour packs (Apple consumables), in the order asked for.
+ *  Packs Apple doesn't have (not set up yet) are left out. */
+export async function loadHourPacks(coachId: string, productIds: string[]): Promise<HourPackOffer[]> {
+  const { Purchases } = await ready(coachId);
+  const { products } = await Purchases.getProducts({
+    productIdentifiers: productIds,
+    type: "NON_SUBSCRIPTION" as never,
+  });
+  return productIds
+    .map((id) => products.find((p) => p.identifier === id))
+    .filter((p): p is NonNullable<typeof p> => !!p)
+    .map((p) => ({ productId: p.identifier, price: p.priceString, product: p }));
+}
+
+/** Apple's purchase sheet for an hour pack. revenuecat-webhook adds the hours. */
+export async function buyHourPack(coachId: string, offer: HourPackOffer): Promise<PurchaseOutcome> {
+  const { Purchases } = await ready(coachId);
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await Purchases.purchaseStoreProduct({ product: offer.product as any });
+    return "purchased";
+  } catch (error) {
+    if (isCancellation(error)) return "cancelled";
+    throw error;
+  }
+}
+
 /** "Restore Purchases": re-links an existing Apple subscription to this coach. */
 export async function restoreApplePurchases(coachId: string) {
   const { Purchases } = await ready(coachId);

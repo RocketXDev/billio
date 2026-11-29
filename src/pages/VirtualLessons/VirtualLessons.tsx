@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -39,6 +39,7 @@ import {
   type VirtualRoom,
 } from "../../lib/virtualLessons";
 import CallLessonPrompt from "./CallLessonPrompt";
+import BuyHoursSheet from "./BuyHoursSheet";
 import "./VirtualLessons.css";
 
 type StudentRef = { id: string; student_name: string | null };
@@ -166,6 +167,21 @@ export default function VirtualLessons() {
   const { coachId, identityLoading } = useCoachIdentity();
   const enabled = virtualLessonsEnabledFor(coachId);
 
+  // Just bought hours (back from Stripe, or after Apple's sheet): they arrive
+  // once the payment is confirmed, so check every few seconds for a while.
+  const location = useLocation();
+  const [watching, setWatching] = useState(() => new URLSearchParams(location.search).get("hours") === "bought");
+  useEffect(() => {
+    if (!watching) return;
+    const timer = window.setTimeout(() => setWatching(false), 30000);
+    return () => window.clearTimeout(timer);
+  }, [watching]);
+  useEffect(() => {
+    // Drop ?hours=bought so a refresh doesn't show the thank-you again.
+    if (location.search.includes("hours=")) navigate(location.pathname, { replace: true, state: location.state });
+  }, [location.search, location.pathname, location.state, navigate]);
+  const [buyOpen, setBuyOpen] = useState(false);
+
   const { data, isError, isFetching, refetch } = useQuery({
     queryKey: virtualLessonsKey(coachId),
     queryFn: fetchVirtualOverview,
@@ -173,6 +189,7 @@ export default function VirtualLessons() {
     retry: false,
     // Always fresh: a call may have just started or ended.
     staleTime: 0,
+    refetchInterval: watching ? 3000 : false,
   });
 
   // Same query (and columns) as Group Lessons, so they share the cache.
@@ -265,7 +282,6 @@ export default function VirtualLessons() {
     staleTime: 0,
   });
 
-  const location = useLocation();
   const endedCallId = (location.state as { endedCallId?: string } | null)?.endedCallId;
   const [promptCallId, setPromptCallId] = useState<string | null>(null);
   const [dismissedAuto, setDismissedAuto] = useState(false);
@@ -392,6 +408,9 @@ export default function VirtualLessons() {
             {/* ── Hours ── */}
             <div className="ref-card">
               <h2 className="ref-card-title">This month</h2>
+              {watching && (
+                <p className="vl-note vl-thanks">Thanks for your purchase! Your hours appear here within a minute.</p>
+              )}
               {isPro ? (
                 <>
                   <div className="vl-hours-head">
@@ -403,20 +422,39 @@ export default function VirtualLessons() {
                   <div className="vl-meter" role="progressbar" aria-valuenow={Math.round(usedPercent)} aria-valuemin={0} aria-valuemax={100}>
                     <span style={{ width: `${usedPercent}%` }} />
                   </div>
+                  {hours.remainingSeconds < 60 && (
+                    <p className="vl-note vl-out">You've used this month's hours. They reset on the 1st, or you can buy more.</p>
+                  )}
                   <p className="vl-note">
                     Pro includes 30 hours of video {term.lowerPlural} a month. Time counts while you and at least one student are in the call, and resets on the 1st.
-                    {hours.extraSeconds > 0 && ` You also have ${formatHours(hours.extraSeconds)} extra hours.`}
+                    {hours.extraSeconds > 0 && ` You also have ${formatHours(hours.extraSeconds)} bought hours, used after the 30.`}
                   </p>
+                  <button type="button" className="vl-secondary-btn vl-buy-btn" onClick={() => setBuyOpen(true)}>
+                    Buy more hours
+                  </button>
                 </>
               ) : (
                 <>
+                  {hours.extraSeconds > 0 ? (
+                    <div className="vl-hours-head">
+                      <span>
+                        <strong>{formatHours(hours.extraSeconds)}</strong> hours to use
+                      </span>
+                    </div>
+                  ) : null}
                   <p className="vl-note vl-note-top">
-                    Video {term.lowerPlural} are part of Billio Pro, with 30 hours included every month.
-                    {hours.extraSeconds > 0 && ` You have ${formatHours(hours.extraSeconds)} hours to use.`}
+                    {hours.extraSeconds > 0
+                      ? "Bought hours never expire. Time counts while you and at least one student are in the call."
+                      : `Video ${term.lowerPlural} need hours: buy a pack, or get 30 hours every month with Billio Pro.`}
                   </p>
-                  <button type="button" className="vl-primary-btn" onClick={() => navigate("/upgrade")}>
-                    <FaCrown /> Upgrade to Pro
-                  </button>
+                  <div className="vl-buy-row">
+                    <button type="button" className="vl-primary-btn" onClick={() => setBuyOpen(true)}>
+                      Buy hours
+                    </button>
+                    <button type="button" className="vl-secondary-btn" onClick={() => navigate("/upgrade")}>
+                      <FaCrown /> Upgrade to Pro
+                    </button>
+                  </div>
                 </>
               )}
             </div>
@@ -480,6 +518,16 @@ export default function VirtualLessons() {
           </>
         )}
       </div>
+
+      {buyOpen && (
+        <BuyHoursSheet
+          coachId={coachId}
+          isPro={isPro}
+          lessonPlural={term.lowerPlural}
+          onClose={() => setBuyOpen(false)}
+          onBought={() => setWatching(true)}
+        />
+      )}
 
       {promptCall && (
         <CallLessonPrompt

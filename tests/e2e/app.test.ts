@@ -1397,3 +1397,65 @@ test("The landing page links to the tutorials", async () => {
   await page.getByRole("heading", { name: "See how Billio works." }).waitFor();
 });
 
+// ── Virtual lessons ─────────────────────────────────────────────────────────
+
+const virtualOverview = (plan = "pro", extra: Record<string, unknown> = {}) => ({
+  plan,
+  personalRoom: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "open", created_at: "2026-10-01T00:00:00Z" },
+  lessonRooms: [
+    { id: "room-1", kind: "lesson", code: "ABC234", title: "Jump practice", student_ids: ["student-1"], status: "open", created_at: "2026-10-02T00:00:00Z" },
+  ],
+  hours: plan === "pro"
+    ? { includedSeconds: 108000, usedSeconds: 9000, extraSeconds: 0, remainingSeconds: 99000 }
+    : { includedSeconds: 0, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 0 },
+  ...extra,
+});
+
+test("Virtual Lessons: first in More, showing the coach's rooms and hours", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = () => virtualOverview();
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  const firstTool = page.locator('[data-tour="more-tools"] .more-card').first();
+  await firstTool.waitFor();
+  assert.match(await firstTool.innerText(), /Virtual Lessons/);
+  // Not pinnable while it's new (like Accept Payments).
+  assert.equal(await firstTool.locator(".more-pin-btn").count(), 0);
+  await firstTool.click();
+
+  await page.getByText("2.5", { exact: true }).waitFor();
+  assert.match(await page.locator(".vl-hours-head").innerText(), /2\.5 of 30 hours used/);
+  assert.match(await page.locator(".ref-link").first().innerText(), /\/join\/K7Q4MZ$/);
+  await page.getByText("K7Q-4MZ").waitFor();
+  await page.getByText("Jump practice").waitFor();
+  await page.getByText("Ava Parker").waitFor();
+});
+
+test("Virtual Lessons: a new lesson room is made with the picked students", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) =>
+    body.action === "create" ? { room: { id: "room-2" } } : virtualOverview();
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByRole("button", { name: "New" }).click();
+  await page.locator("#vl-room-title").fill("Spins with Liam");
+  await page.getByRole("button", { name: "Liam Chen" }).click();
+  await page.getByRole("button", { name: "Create room" }).click();
+  await waitFor(
+    () => fake.requests("POST", "fn:virtual-room").some(
+      (r: any) => r.body?.action === "create" && r.body?.title === "Spins with Liam" && r.body?.studentIds?.join() === "student-2",
+    ),
+    "room created with Liam",
+  );
+  await page.locator(".vl-sheet").waitFor({ state: "detached" });
+});
+
+test("Virtual Lessons: a Free coach is pointed to Pro", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = () => virtualOverview("free");
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByRole("button", { name: "Upgrade to Pro" }).click();
+  await waitFor(() => page.url().endsWith("/upgrade"), "opened Upgrade");
+});
+

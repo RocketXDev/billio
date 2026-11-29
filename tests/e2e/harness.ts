@@ -22,6 +22,7 @@ export async function startHarness() {
   process.env.VITE_SUPABASE_ANON_KEY = "e2e-anon-key";
   process.env.VITE_STRIPE_PUBLISHABLE_KEY = "pk_test_e2e";
   process.env.VITE_PAYMENTS_COACH_IDS ??= "coach-1";
+  process.env.VITE_VIRTUAL_LESSONS_COACH_IDS ??= "coach-1";
   server = await createServer({
     root: new URL("../..", import.meta.url).pathname,
     logLevel: "error",

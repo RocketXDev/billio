@@ -45,6 +45,7 @@ const EarningsDashboard = lazyPage(() => import("./pages/EarningsDashboard/Earni
 const PdfInvoice = lazyPage(() => import("./pages/PdfInvoice/PdfInvoice"));
 const Referrals = lazyPage(() => import("./pages/Referrals/Referrals"));
 const Payments = lazyPage(() => import("./pages/Payments/Payments"));
+const VirtualLessons = lazyPage(() => import("./pages/VirtualLessons/VirtualLessons"));
 
 const SITE_URL = "https://www.mybillioapp.com";
 
@@ -313,6 +314,16 @@ function App() {
           <ProtectedRoute>
             <DesktopLayout>
               <Payments />
+            </DesktopLayout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/virtual-lessons"
+        element={
+          <ProtectedRoute>
+            <DesktopLayout>
+              <VirtualLessons />
             </DesktopLayout>
           </ProtectedRoute>
         }

@@ -50,6 +50,7 @@ function DesktopLayout({ children }: Props) {
     "/referrals": "Refer & Earn",
     "/more": "More",
     "/payments": "Accept Payments",
+    "/virtual-lessons": `Virtual ${term.plural}`,
     "/earnings-dashboard": "Earnings",
     "/recurring-lessons": `Recurring ${term.plural}`,
     "/timer": `${term.singular} Timer`,

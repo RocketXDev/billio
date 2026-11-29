@@ -17,6 +17,7 @@ import {
   FaThumbtack,
   FaGift,
   FaCreditCard,
+  FaVideo,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import "./More.css";
@@ -30,6 +31,7 @@ import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
 import { useFirstVisitTour } from "../../lib/tours";
 import { connectStatusKey, fetchConnectAvailable, paymentsEnabledFor, rememberedConnectAvailable } from "../../lib/connect";
+import { virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 
 const PAYMENTS_TOOL: DashboardTool = {
   slug: "payments",
@@ -58,9 +60,21 @@ export default function More() {
   });
   const showPayments = paymentsEnabled && paymentsAvailable;
 
-  const tools = DASHBOARD_TOOLS.flatMap((tool) =>
-    tool.slug === "group-lessons" && showPayments ? [tool, PAYMENTS_TOOL] : [tool]
-  );
+  // Virtual lessons: open to every plan (Free coaches see how to get hours on
+  // the page itself); listed first while it's new.
+  const virtualTool: DashboardTool = {
+    slug: "virtual-lessons",
+    icon: <FaVideo />,
+    title: `Virtual ${term.plural}`,
+    desc: `Video ${term.lowerPlural} students join from a link, no account needed.`,
+    free: true,
+  };
+  const tools = [
+    ...(virtualLessonsEnabledFor(coachId) ? [virtualTool] : []),
+    ...DASHBOARD_TOOLS.flatMap((tool) =>
+      tool.slug === "group-lessons" && showPayments ? [tool, PAYMENTS_TOOL] : [tool]
+    ),
+  ];
 
   // First-visit walkthrough (components/PageTour, lib/tours.ts).
   const moreTour = useFirstVisitTour("more", !planLoading && !widgetsLoading);
@@ -127,7 +141,7 @@ export default function More() {
               );
             }
 
-            const canPin = isPro && slug !== PAYMENTS_TOOL.slug;
+            const canPin = isPro && slug !== PAYMENTS_TOOL.slug && slug !== "virtual-lessons";
             const pinBtn = canPin && (
               <button
                 type="button"

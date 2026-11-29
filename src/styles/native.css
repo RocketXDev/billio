@@ -44,7 +44,8 @@ html.native-app .onboarding-overlay {
 html.native-app .students-detail-sheet,
 html.native-app .invoices-add-sheet,
 html.native-app .invoices-add-sheet.student-picker-open,
-html.native-app .pdfinv-sheet {
+html.native-app .pdfinv-sheet,
+html.native-app .vl-sheet {
   max-height: calc(100vh - var(--safe-top) - 12px);
 }
 

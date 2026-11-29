@@ -2,7 +2,7 @@
   "buildCommand": "npm run build && node scripts/build-app-update.mjs",
   "rewrites": [
     {
-      "source": "/(.*)",
+      "source": "/((?!assets/|app-update/).*)",
       "destination": "/"
     }
   ],

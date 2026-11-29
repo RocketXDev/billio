@@ -1614,3 +1614,21 @@ test("Buying hours: a Free coach sees Free prices and Pro's included hours", asy
   await page.locator(".vl-pro-nudge").getByText("30 hours every month").waitFor();
 });
 
+test("A tab left open across a deploy reloads instead of showing an error", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = () => virtualOverview();
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  await page.locator(".more-card", { hasText: "Virtual Lessons" }).waitFor();
+  // The page's code file is gone (replaced by a newer deploy), once.
+  let failed = 0;
+  await page.route(/VirtualLessons\.tsx/, (route) => {
+    if (failed++ === 0) return route.fulfill({ status: 404, body: "" });
+    return route.fallback();
+  });
+  await page.locator(".more-card", { hasText: "Virtual Lessons" }).click();
+  await page.getByText("This month").waitFor();
+  assert.equal(failed, 2, "failed once, then loaded after the reload");
+  assert.equal(await page.getByText("Something went wrong").count(), 0);
+});
+

@@ -923,26 +923,33 @@ function Students() {
         return;
       }
 
-      const { error: linkError } = await supabase
-        .from("coach_students")
-        .delete()
-        .eq("coach_id", coachId)
-        .eq("student_id", studentId);
+      // One step in the database (supabase/sql/students_rls_fix.sql): removes
+      // this coach's link and deletes the student unless another coach still
+      // has them. Coaches can only touch their own students, so the old two
+      // steps (unlink, then delete) can't work once the link is gone.
+      const { error: deleteError } = await supabase.rpc("billio_delete_student", { p_student_id: studentId });
 
-      if (linkError) {
-        console.log("Delete coach student link error:", linkError);
-        showError("delete the student", linkError);
-        return;
-      }
-
-      const { error: studentError } = await supabase
-        .from("students")
-        .delete()
-        .eq("id", studentId);
-
-      if (studentError) {
-        console.log("Delete student error:", studentError);
-        showError("delete the student", studentError);
+      if (deleteError && (deleteError.code === "PGRST202" || deleteError.code === "42883")) {
+        // The SQL hasn't been run yet: the old way still works until it is.
+        const { error: linkError } = await supabase
+          .from("coach_students")
+          .delete()
+          .eq("coach_id", coachId)
+          .eq("student_id", studentId);
+        if (linkError) {
+          console.log("Delete coach student link error:", linkError);
+          showError("delete the student", linkError);
+          return;
+        }
+        const { error: studentError } = await supabase.from("students").delete().eq("id", studentId);
+        if (studentError) {
+          console.log("Delete student error:", studentError);
+          showError("delete the student", studentError);
+          return;
+        }
+      } else if (deleteError) {
+        console.log("Delete student error:", deleteError);
+        showError("delete the student", deleteError);
         return;
       }
 

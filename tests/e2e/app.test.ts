@@ -1632,3 +1632,55 @@ test("A tab left open across a deploy reloads instead of showing an error", asyn
   assert.equal(await page.getByText("Something went wrong").count(), 0);
 });
 
+test("Signing out and in as another coach never shows the previous coach's data", async () => {
+  const fake = seedWorld();
+  // The first coach on this computer is Logan, whose students include Ava Parker.
+  fake.db.profiles[0].full_name = "Logan Previous";
+  app = await openApp(fake, "/students");
+  const { page } = app;
+  await page.getByText("Ava Parker").first().waitFor({ state: "attached" });
+
+  // Logan signs out from the sidebar (no page reload)…
+  await page.getByRole("button", { name: /Log out/ }).click();
+  await page.locator("#email").waitFor();
+
+  // …and a second coach, with no students yet, signs in on the same tab.
+  fake.user = { ...fake.user, id: "user-2", email: "second@example.com" };
+  fake.db.profiles.push({ ...fake.db.profiles[0], id: "profile-2", user_id: "user-2", full_name: "Second Coach", email: "second@example.com" });
+  fake.db.coaches.push({ ...fake.db.coaches[0], id: "coach-2", profile_id: "profile-2", visible_name: "Second Coach" });
+  await page.locator("#email").fill("second@example.com");
+  await page.locator("#password").fill("password123");
+  await page.getByRole("button", { name: "Login" }).click();
+  await page.getByText("Second Coach").first().waitFor({ state: "attached" });
+
+  // Into Students inside the app (no reload): the list is the second coach's.
+  await page.locator(".desktop-nav-link", { hasText: "Students" }).click();
+  await page.locator(".students-body").first().waitFor({ state: "attached" });
+  // Give a cached list time to show, if one were (that was the bug).
+  await page.waitForTimeout(1500);
+  await waitFor(() => fake.requests("GET", "coach_students").some((r: any) => String(r.params.get("coach_id")) === "eq.coach-2"), "loaded the second coach's students");
+  assert.equal(
+    fake.requests("GET", "coach_students").filter((r: any) => String(r.params.get("coach_id")) === "eq.coach-1").length,
+    1,
+    "the previous coach's students were only loaded while they were signed in",
+  );
+  assert.equal(await page.getByText("Ava Parker").count(), 0, "none of the previous coach's students are shown");
+});
+
+test("Deleting an archived student goes through the one-step database delete", async () => {
+  const fake = seedWorld();
+  fake.db.students.find((st: any) => st.id === "student-5")!.active = false;
+  app = await openApp(fake, "/students");
+  const { page } = app;
+  await page.locator(".archived-student-row", { hasText: "Zoe Diaz" }).first().click();
+  await page.locator(".students-permanent-delete-btn").first().click();
+  await page.getByRole("heading", { name: "Permanently Delete?" }).waitFor();
+  await page.locator(".billio-danger-btn").click();
+  await waitFor(
+    () => fake.requests("RPC", "billio_delete_student").some((r: any) => r.body?.p_student_id === "student-5"),
+    "deleted through billio_delete_student",
+  );
+  // Not the old two steps (they stop working once coaches only see their own students).
+  assert.equal(fake.requests("DELETE", "students").length, 0);
+});
+

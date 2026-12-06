@@ -440,6 +440,14 @@
     color: #dc2626;
   }
 
+  /* Billio's site-wide button style (90% wide, 50px tall) would stretch it. */
+  .desktop-notif-meta .desktop-notif-delete {
+    width: auto;
+    height: auto;
+    margin: 0;
+    flex: 0 0 auto;
+  }
+
   /* ── Content area ── */
   .desktop-content {
     flex: 1;
@@ -836,6 +844,41 @@
 
   /* About page styling now lives entirely in About.css, including its own
      responsive breakpoints — see src/pages/About/About.css. */
+
+  /* ── Tool and account pages: no back button or logo on desktop ──
+     The sidebar already has the logo and the way back, as on Virtual
+     Lessons, Accept Payments, Refer & Earn and Profile. Prefixed with
+     .desktop-content so the pages' own stylesheets (loaded later) can't
+     bring them back. Phones keep them (this whole block is desktop-only). */
+  .desktop-content .rl-header-top,
+  .desktop-content .ed-header-top,
+  .desktop-content .up-header,
+  .desktop-content .settings-header,
+  .desktop-content .timer-header.logo-wrapper,
+  .desktop-content .ai-assistant-header.logo-wrapper {
+    display: none;
+  }
+
+  /* PDF Invoices keeps its branding button, on the right. */
+  .desktop-content .pdfinv-header-top .up-back-btn,
+  .desktop-content .pdfinv-header-top .about-logo {
+    display: none;
+  }
+
+  /* Without back and logo, the row would be just the button over a line:
+     float the button beside the title instead. */
+  .desktop-content .pdfinv-header {
+    position: relative;
+  }
+
+  .desktop-content .pdfinv-header-top {
+    position: absolute;
+    top: 20px;
+    right: 18px;
+    padding: 0;
+    margin: 0;
+    border-bottom: none;
+  }
 
   /* ── Legal pages (Privacy / Terms) ── */
   .legal-header {

@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from './lib/queryClient'
+import { supabase } from './lib/supabaseClient'
 import './styles/variables.css'
 import './styles/buttons.css'
 import './styles/forms.css'
@@ -35,6 +36,20 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
+
+// A different person signed in, or nobody is: forget everything the previous
+// account loaded. Signing out from the computer sidebar doesn't reload the
+// page, and cached data isn't keyed by account (e.g. "coach-identity"), so the
+// next account would otherwise see the previous one's name and details for up
+// to 5 minutes. Refreshing a token for the same person keeps the cache.
+let signedInAs: string | null | undefined
+supabase.auth.onAuthStateChange((event, session) => {
+  const userId = session?.user?.id ?? null
+  if (event === 'SIGNED_OUT' || (signedInAs !== undefined && userId !== signedInAs)) {
+    queryClient.clear()
+  }
+  signedInAs = userId
+})
 
 // iPhone app: if a live update was downloaded earlier, switch to it now,
 // under the launch screen (lib/appUpdates.ts). Otherwise fade the launch

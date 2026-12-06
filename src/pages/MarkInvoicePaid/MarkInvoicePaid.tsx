@@ -24,7 +24,7 @@
 //   )}
 
 import { useEffect, useState } from "react";
-import { useSearchParams, useNavigate } from "react-router-dom";
+import { useSearchParams, useNavigate, useLocation } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import PaymentOptions from "../../components/PaymentOptions/PaymentOptions";
@@ -33,7 +33,7 @@ import { createCardCheckout, fetchCardCheckoutStatus, type CardCheckoutStatus } 
 import { showError } from "../../lib/notify";
 import "./MarkInvoicePaid.css";
 
-type State = "loading" | "confirm" | "success" | "already_paid" | "card_paid" | "error";
+type State = "loading" | "confirm" | "success" | "already_paid" | "card_paid" | "expired" | "error";
 
 // How long the page will wait for the card option before showing without it.
 const CARD_STATUS_WAIT_MS = 1500;
@@ -60,6 +60,7 @@ export default function MarkInvoicePaid({
 }: MarkInvoicePaidProps = {}) {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const term = useLessonTerm();
 
   const token = searchParams.get("token");
@@ -67,6 +68,10 @@ export default function MarkInvoicePaid({
 
   // Student mode when there's a token; otherwise coach (authenticated) mode.
   const mode: "student" | "coach" = token ? "student" : "coach";
+  // Token links come in two kinds: the parent's link on the invoice (/pay) and
+  // the coach's own "Payment check-in" reminder (/mark-invoice-paid). Parents
+  // have no Billio to open, so their screens are worded for them.
+  const parentLink = mode === "student" && pathname !== "/mark-invoice-paid";
   // Stripe sends the parent back here with paid=1 after a successful card payment.
   const returnedFromCard = mode === "student" && searchParams.get("paid") === "1";
 
@@ -81,6 +86,8 @@ export default function MarkInvoicePaid({
   // they haven't added any, which keeps this page exactly as before.
   const [payment, setPayment] = useState<(PaymentDetails & { coach_name?: string | null }) | null>(null);
   const [cardOption, setCardOption] = useState<CardCheckoutStatus | null>(null);
+  // The coach's name from the link lookup, set even without Venmo/Zelle.
+  const [linkCoachName, setLinkCoachName] = useState<string | null>(null);
   const [startingCard, setStartingCard] = useState(false);
 
   useEffect(() => {
@@ -148,6 +155,12 @@ export default function MarkInvoicePaid({
         return;
       }
 
+      if (data?.coach_name) setLinkCoachName(data.coach_name);
+      if (data?.expired) {
+        setState("expired");
+        return;
+      }
+
       if (error || data?.error) {
         setErrorMsg(data?.error || error?.message || "Invalid or expired link.");
         setState("error");
@@ -209,9 +222,20 @@ export default function MarkInvoicePaid({
           body: { token },
         });
 
+        if (data?.expired) {
+          setState("expired");
+          return;
+        }
+
         if (error || data?.error) {
           setErrorMsg(data?.error || error?.message || "Could not mark as paid.");
           setState("error");
+          return;
+        }
+
+        // Paid in the meantime (by the coach, or from another tap).
+        if (data.already_paid) {
+          setState("already_paid");
           return;
         }
 
@@ -293,7 +317,9 @@ export default function MarkInvoicePaid({
 
   const showPayment = mode === "student" && hasPaymentOptions(payment);
   const showCard = mode === "student" && !!cardOption?.available;
-  const coachName = payment?.coach_name?.trim() || cardOption?.coach_name?.trim() || "your coach";
+  const knownCoachName = payment?.coach_name?.trim() || linkCoachName?.trim() || cardOption?.coach_name?.trim() || "";
+  const coachName = knownCoachName || "your coach";
+  const CoachName = knownCoachName || "Your coach";
   const cardAmount = `$${((cardOption?.amount_cents ?? 0) / 100).toFixed(2)}`;
 
   // Same card in all three states — a combined invoice shows every
@@ -372,6 +398,10 @@ export default function MarkInvoicePaid({
                 Once you've sent the payment, tap below so {coachName} knows it's taken care of.
               </p>
             </>
+          ) : parentLink ? (
+            <p className="mip-subtitle">
+              Once you've paid, tap below so {coachName} knows it's taken care of.
+            </p>
           ) : (
             <p className="mip-subtitle">
               Confirming will mark {groupInvoices ? "these invoices" : "this invoice"} as paid
@@ -387,12 +417,12 @@ export default function MarkInvoicePaid({
               onClick={handleMarkPaid}
               disabled={marking}
             >
-              {marking ? "Marking as paid..." : showPayment ? "✓ I've sent the payment" : "✓ Yes, mark as paid"}
+              {marking ? "Marking as paid..." : showPayment ? "✓ I've sent the payment" : parentLink ? "✓ I've paid" : "✓ Yes, mark as paid"}
             </button>
           )}
 
           {/* Parents paying online have no app to open. */}
-          {!showPayment && !showCard && (
+          {!showPayment && !showCard && !parentLink && (
             <button
               type="button"
               className="mip-btn-secondary"
@@ -405,7 +435,7 @@ export default function MarkInvoicePaid({
 
           {mode === "student" && (
             <p className="mip-disclaimer">
-              {showPayment || showCard
+              {showPayment || showCard || parentLink
                 ? "Questions about this invoice? Please contact your coach."
                 : "This link expires in 7 days. If you already marked this paid in the app, ignore this."}
             </p>
@@ -433,14 +463,20 @@ export default function MarkInvoicePaid({
 
           {invoiceCardBody(false)}
 
-          <p className="mip-subtitle">
-            {groupInvoices ? "These invoices have" : "This invoice has"} been marked as
-            paid and {term.lower} statuses have been updated in Billio.
-          </p>
+          {parentLink ? (
+            <p className="mip-subtitle">Thanks! We've let {coachName} know.</p>
+          ) : (
+            <>
+              <p className="mip-subtitle">
+                {groupInvoices ? "These invoices have" : "This invoice has"} been marked as
+                paid and {term.lower} statuses have been updated in Billio.
+              </p>
 
-          <button type="button" className="mip-btn-primary" onClick={dismiss}>
-            {onClose ? "Done" : "Open Billio"}
-          </button>
+              <button type="button" className="mip-btn-primary" onClick={dismiss}>
+                {onClose ? "Done" : "Open Billio"}
+              </button>
+            </>
+          )}
         </>
       )}
 
@@ -452,14 +488,47 @@ export default function MarkInvoicePaid({
 
           {invoiceCardBody(false)}
 
-          <p className="mip-subtitle">
-            {groupInvoices ? "These invoices were" : "This invoice was"} already marked as
-            paid in Billio.
-          </p>
+          {parentLink ? (
+            <p className="mip-subtitle">
+              Thanks! {CoachName} already has {groupInvoices ? "these invoices" : "this invoice"} marked
+              as paid. There's nothing else to do.
+            </p>
+          ) : (
+            <>
+              <p className="mip-subtitle">
+                {groupInvoices ? "These invoices were" : "This invoice was"} already marked as
+                paid in Billio.
+              </p>
 
-          <button type="button" className="mip-btn-primary" onClick={dismiss}>
-            {onClose ? "Done" : "Open Billio"}
-          </button>
+              <button type="button" className="mip-btn-primary" onClick={dismiss}>
+                {onClose ? "Done" : "Open Billio"}
+              </button>
+            </>
+          )}
+        </>
+      )}
+
+      {/* Expired link */}
+      {state === "expired" && (
+        <>
+          <div className="mip-icon error">!</div>
+          <h2 className="mip-title">Link Expired</h2>
+
+          {parentLink ? (
+            <p className="mip-subtitle">
+              This payment link has expired. Contact {coachName} for a new one.
+            </p>
+          ) : (
+            <>
+              <p className="mip-subtitle">
+                This link has expired. Open Billio to mark the invoice paid.
+              </p>
+
+              <button type="button" className="mip-btn-primary" onClick={dismiss}>
+                Open Billio
+              </button>
+            </>
+          )}
         </>
       )}
 
@@ -469,14 +538,22 @@ export default function MarkInvoicePaid({
           <div className="mip-icon error">!</div>
           <h2 className="mip-title">{mode === "student" ? "Link Invalid" : "Something Went Wrong"}</h2>
 
-          <p className="mip-subtitle">
-            {errorMsg ||
-              "This link is invalid or has expired. Please open Billio to update the invoice manually."}
-          </p>
+          {parentLink ? (
+            <p className="mip-subtitle">
+              This link isn't working. Contact {coachName} for a new one.
+            </p>
+          ) : (
+            <>
+              <p className="mip-subtitle">
+                {errorMsg ||
+                  "This link is invalid or has expired. Please open Billio to update the invoice manually."}
+              </p>
 
-          <button type="button" className="mip-btn-primary" onClick={dismiss}>
-            {onClose ? "Close" : "Open Billio"}
-          </button>
+              <button type="button" className="mip-btn-primary" onClick={dismiss}>
+                {onClose ? "Close" : "Open Billio"}
+              </button>
+            </>
+          )}
         </>
       )}
     </div>

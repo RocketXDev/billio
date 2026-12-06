@@ -65,6 +65,13 @@ export const TUTORIAL_SECTIONS: TutorialSection[] = [
         description: "See what you've earned and download a spreadsheet." },
     ],
   },
+  {
+    title: "Teaching online",
+    tutorials: [
+      { slug: "14-virtual-lessons", title: "Virtual lessons", seconds: 38,
+        description: "Teach by video and add the lesson to your history." },
+    ],
+  },
 ];
 
 export const ALL_TUTORIALS = TUTORIAL_SECTIONS.flatMap((section) => section.tutorials);

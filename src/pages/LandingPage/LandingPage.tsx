@@ -39,25 +39,25 @@ const TESTIMONIALS = [
   {
     quote:
       "Billio makes it easier to keep lessons and invoices organized without using notes or spreadsheets.",
-    name: "Early coach feedback",
+    name: "Coach feedback",
     role: "Private coach",
   },
   {
     quote:
       "The app is simple and mobile-friendly, which makes it easier to use between lessons.",
-    name: "Early tester feedback",
+    name: "Instructor feedback",
     role: "Instructor",
   },
   {
     quote: "Invoice creation and tracking are the biggest time savers.",
-    name: "Early user feedback",
+    name: "Coach feedback",
     role: "Lesson-based business",
   },
 ];
 
 // TODO: Replace these stats with real values when they are available.
 const STATS = [
-  { value: "Early access", label: "Coaches testing Billio" },
+  { value: "Video lessons", label: "Built right into Billio" },
   { value: "Built for", label: "Private coaches & tutors" },
   { value: "Free plan", label: "Up to 5 active students" },
   { value: "Mobile-first", label: "Designed for busy coaches" },
@@ -702,7 +702,7 @@ export default function LandingPage() {
       <section className="testimonials-section">
         <div className="testimonials-inner">
           <p className="section-label reveal">What coaches are saying</p>
-          <h2 className="reveal">Early feedback</h2>
+          <h2 className="reveal">Feedback from coaches</h2>
           {/* TODO: Replace with real testimonials before using in paid marketing. */}
           <div className="testimonials-grid">
             {TESTIMONIALS.map((t, i) => (

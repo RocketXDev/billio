@@ -655,14 +655,77 @@ test("Parent pay link shows Venmo and Zelle when the coach added them", async ()
   assert.equal(fake.requests("POST", "fn:mark-invoice-paid").length, 1);
 });
 
-test("Parent pay link is unchanged for coaches without Venmo or Zelle", async () => {
+test("Parent pay link without Venmo or Zelle is worded for the parent, with no app button", async () => {
   const fake = seedWorld();
   payLink(fake, null);
   app = await openApp(fake, "/pay?token=tok-123");
   const { page } = app;
   await page.getByRole("heading", { name: "Mark Invoice as Paid?" }).waitFor();
   assert.equal(await page.locator(".pay-options").count(), 0);
-  await page.getByRole("button", { name: "✓ Yes, mark as paid" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Open app instead" }).count(), 0);
+  assert.doesNotMatch(await page.locator(".mip-card").innerText(), /expires in 7 days|in Billio/);
+  await page.getByRole("button", { name: "✓ I've paid" }).click();
+  await page.getByRole("heading", { name: "Invoice Marked as Paid" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Open Billio" }).count(), 0);
+});
+
+test("Parent opening a link the coach already marked paid is thanked, even after it expired", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["get-payment-reminder-invoice"] = () => ({
+    success: true, already_paid: true, group: null, grandTotal: null, payment: null, coach_name: "Coach Anna",
+    invoice: { id: "invoice-liam", invoice_number: "INV-1001", total: 60, status: "paid", due_date: "2026-10-13",
+      students: { student_name: "Liam Chen" } },
+  });
+  app = await openApp(fake, "/pay?token=tok-123");
+  const { page } = app;
+  await page.getByRole("heading", { name: "Already Paid" }).waitFor();
+  assert.match(await page.locator(".mip-card").innerText(),
+    /Thanks! Coach Anna already has this invoice marked as paid\. There's nothing else to do\./);
+  assert.equal(await page.getByRole("button", { name: "Open Billio" }).count(), 0);
+});
+
+test("Parent opening an expired link is told to ask the coach for a new one", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["get-payment-reminder-invoice"] = () => ({
+    expired: true, coach_name: "Coach Anna", error: "This payment link has expired.",
+  });
+  app = await openApp(fake, "/pay?token=tok-123");
+  const { page } = app;
+  await page.getByRole("heading", { name: "Link Expired" }).waitFor();
+  assert.match(await page.locator(".mip-card").innerText(),
+    /This payment link has expired\. Contact Coach Anna for a new one\./);
+  assert.equal(await page.getByRole("button").count(), 0, "nothing to tap");
+});
+
+test("Parent tapping I've paid after the coach marked it paid sees Already Paid", async () => {
+  const fake = seedWorld();
+  payLink(fake, null);
+  fake.functionResponses["mark-invoice-paid"] = () => ({
+    success: true, already_paid: true, invoice: { id: "invoice-liam", invoice_number: "INV-1001", total: 60 },
+  });
+  app = await openApp(fake, "/pay?token=tok-123");
+  const { page } = app;
+  await page.getByRole("button", { name: "✓ I've paid" }).click();
+  await page.getByRole("heading", { name: "Already Paid" }).waitFor();
+  assert.match(await page.locator(".mip-card").innerText(), /There's nothing else to do/);
+});
+
+test("The coach's reminder link keeps the coach wording and Open Billio", async () => {
+  const fake = seedWorld();
+  payLink(fake, null);
+  app = await openApp(fake, "/mark-invoice-paid?token=tok-123");
+  const { page } = app;
+  await page.getByRole("heading", { name: "Mark Invoice as Paid?" }).waitFor();
+  await page.getByRole("button", { name: "Open app instead" }).waitFor();
+  assert.match(await page.locator(".mip-card").innerText(), /expires in 7 days/);
+  await app.close();
+
+  const expired = seedWorld();
+  expired.functionResponses["get-payment-reminder-invoice"] = () => ({ expired: true, coach_name: "Coach Anna" });
+  app = await openApp(expired, "/mark-invoice-paid?token=tok-123");
+  await app.page.getByRole("heading", { name: "Link Expired" }).waitFor();
+  assert.match(await app.page.locator(".mip-card").innerText(), /Open Billio to mark the invoice paid/);
+  await app.page.getByRole("button", { name: "Open Billio" }).waitFor();
 });
 
 test("Settings: 'include in emails and texts' appears with Venmo/Zelle, is on by default, and can be turned off", async () => {
@@ -1252,8 +1315,8 @@ for (const [name, reply] of [
     app = await openApp(fake, "/pay?token=tok-123");
     const { page } = app;
     await page.getByRole("heading", { name: "Mark Invoice as Paid?" }).waitFor();
-    await page.getByRole("button", { name: "✓ Yes, mark as paid" }).waitFor();
-    await page.getByRole("button", { name: "Open app instead" }).waitFor();
+    await page.getByRole("button", { name: "✓ I've paid" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Open app instead" }).count(), 0, "parents have no app to open");
     assert.equal(await page.getByRole("button", { name: /by card/ }).count(), 0);
     assert.equal(await popup(page).count(), 0, "no error popup");
   });
@@ -1353,7 +1416,7 @@ test("Tutorials: every video is listed, and opening one plays it until closed", 
   app = await openApp(fake, "/tutorials");
   const { page } = app;
   await page.getByRole("heading", { name: "See how Billio works." }).waitFor();
-  assert.equal(await page.locator(".tut-card").count(), 14);
+  assert.equal(await page.locator(".tut-card").count(), 15);
   assert.equal(await page.locator(".blog-header-actions").count(), 0, "no Login / Get Started for a signed-in coach");
 
   await page.getByRole("button", { name: "Play Adding a lesson" }).click();

@@ -33,6 +33,8 @@ import {
   FaChartLine,
   FaFilePdf,
   FaRobot,
+  FaVideo,
+  FaCreditCard,
   FaPlus,
   FaHome,
   FaUsers,
@@ -50,6 +52,8 @@ const TRIAL_DAYS = 30;
 
 const PRO_FEATURES = [
   { icon: <FaInfinity />, text: "Unlimited active students" },
+  { icon: <FaVideo />, text: "30 hours of virtual lessons every month" },
+  { icon: <FaCreditCard />, text: "Card & Apple Pay payments from parents" },
   { icon: <FaCalendarCheck />, text: "Full lesson scheduling" },
   { icon: <FaBolt />, text: "Automated invoice generation" },
   { icon: <FaPaperPlane />, text: "Automated invoice sending and review" },
@@ -68,6 +72,8 @@ const FREE_FEATURES = [
   "Manual lesson tracking",
   "Manual invoice generation",
   "Email invoice sending",
+  "Card & Apple Pay payments from parents",
+  "Virtual lessons with hour packs",
   "Current month day-to-day calendar",
 ];
 

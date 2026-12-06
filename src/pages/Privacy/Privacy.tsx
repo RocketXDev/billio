@@ -17,7 +17,7 @@ function Privacy() {
       </div>
       <div className="legal-card">
         <h1>Privacy Policy</h1>
-        <p className="legal-updated">Last updated: November 8, 2026</p>
+        <p className="legal-updated">Last updated: December 6, 2026</p>
 
         <p>
           Billio helps coaches manage students, lessons, invoices, and related
@@ -40,6 +40,13 @@ function Privacy() {
 
         <p>When a student or family pays by card, Stripe collects the payment details on its own checkout page. Billio does not receive full card numbers.</p>
 
+        <h2>Virtual Lessons</h2>
+        <p>If a coach uses Virtual Lessons, video, audio, and chat messages travel through LiveKit, Inc., our video provider, while the call is happening. Billio does not record or store the video, audio, or chat messages of a call. Billio uses your camera and microphone only during a call, and only with your permission.</p>
+
+        <p>For each call, we store the room, when the call started and ended, the names people enter when they join, when they joined and left, and how long the call lasted. We use this to run the waiting room, count the coach's virtual lesson hours, and help the coach add the lesson to their history. Students joining a virtual lesson don't need a Billio account.</p>
+
+        <p>When a coach buys virtual lesson hours, Stripe processes the payment on the website and Apple processes it in the iPhone app. We keep a record of each purchase, including the date, the hours bought, and the amount.</p>
+
         <h2>How We Use Information</h2>
         <p>
           We use information to provide Billio services, including lesson
@@ -61,7 +68,7 @@ function Privacy() {
         <p>
           We do not sell personal information. We may share information with
           service providers that help us operate Billio, such as payment,
-          email, messaging, hosting, database, and authentication providers. SMS opt-in data and consent will not be shared with third parties or affiliates for marketing purposes.
+          email, messaging, video, hosting, database, and authentication providers. SMS opt-in data and consent will not be shared with third parties or affiliates for marketing purposes.
         </p>
 
         <p>To provide Accept Payments, we share information with Stripe, Inc. and its affiliates. This includes a coach's name, email address, and phone number, and transaction information. For each card payment, it includes the invoice number, the amount, and an email address for the receipt.</p>

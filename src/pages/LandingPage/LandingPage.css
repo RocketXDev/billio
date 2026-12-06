@@ -2175,3 +2175,90 @@
 .landing-tutorials-link:hover {
   text-decoration: underline;
 }
+
+/* ── New in Billio: virtual lessons and card payments ── */
+.landing-new-section {
+  padding: 64px 20px;
+  max-width: 1100px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.landing-new-section h2 {
+  margin: 0 0 28px;
+}
+
+.landing-new-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  text-align: left;
+}
+
+@media (min-width: 900px) {
+  .landing-new-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.landing-new-card {
+  position: relative;
+  background: var(--card-bg);
+  border: 1.5px solid rgba(59, 51, 217, 0.18);
+  border-radius: 24px;
+  padding: 26px;
+  box-shadow: 0 10px 30px rgba(59, 51, 217, 0.1);
+}
+
+.landing-new-card h3 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.landing-new-card > p {
+  margin: 0 0 14px;
+  color: var(--secondary-text);
+  line-height: 1.6;
+}
+
+.landing-new-card ul {
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.landing-new-card li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.landing-new-card li svg {
+  flex-shrink: 0;
+  margin-top: 4px;
+  color: var(--primary-purple);
+}
+
+.landing-new-badge {
+  position: absolute;
+  top: 22px;
+  right: 22px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--accent-grad, linear-gradient(135deg, #4338ff, #3b33d9));
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.landing-new-card .landing-new-note {
+  margin: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--secondary-text);
+}

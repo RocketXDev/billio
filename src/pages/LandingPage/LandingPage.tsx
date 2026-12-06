@@ -19,6 +19,8 @@ import {
   FaTimes,
   FaCheck,
   FaQuoteLeft,
+  FaVideo,
+  FaCreditCard,
 } from "react-icons/fa";
 import RotatingWord from "../../components/RotatingWord/RotatingWord";
 import "./LandingPage.css";
@@ -79,8 +81,16 @@ const FAQS = [
     a: "Text invoice sending is available for Pro users. Free users can send invoices by email.",
   },
   {
+    q: "Can parents pay by card or Apple Pay?",
+    a: "Yes, on every plan. Turn on Accept Payments and parents can pay by credit card, debit card or Apple Pay straight from the invoice link, and the invoice is marked paid. The money goes to your balance and you withdraw it to your bank. There's no monthly fee: Billio takes 1% and Stripe charges its standard processing fee.",
+  },
+  {
+    q: "Can I teach lessons online?",
+    a: "Yes. Virtual Lessons gives you video rooms your students join from a link, with no account or download. You let them in, teach with video and chat, and add the lesson to your history in one tap when you finish. Pro includes 30 hours a month, and on the Free plan you can buy hours.",
+  },
+  {
     q: "What happens when I upgrade?",
-    a: "Pro unlocks unlimited active students, automated invoice creation, text invoice sending, recurring lessons, earnings dashboard, and more.",
+    a: "Pro unlocks unlimited active students, 30 hours of virtual lessons a month, automated invoice creation, text invoice sending, recurring lessons, earnings dashboard, and more.",
   },
 ];
 
@@ -240,8 +250,8 @@ export default function LandingPage() {
 
             <p className="landing-subtitle">
               Billio helps private coaches, tutors, and instructors track
-              lessons, manage students, and send invoices from one simple
-              mobile-friendly app.
+              lessons, teach online, send invoices, and get paid by card or
+              Apple Pay, all from one simple mobile-friendly app.
             </p>
 
             <p className="landing-trust-line">
@@ -275,7 +285,10 @@ export default function LandingPage() {
                 <FaCheckCircle /> Create invoices faster
               </span>
               <span>
-                <FaCheckCircle /> Stay organized from your phone
+                <FaCheckCircle /> Teach video lessons
+              </span>
+              <span>
+                <FaCheckCircle /> Get paid by card or Apple Pay
               </span>
             </div>
           </div>
@@ -552,6 +565,50 @@ export default function LandingPage() {
         </div>
       </section>
 
+      {/* ── New: virtual lessons and card payments ── */}
+      <section className="landing-new-section" id="new">
+        <p className="section-label reveal">New in Billio</p>
+        <h2 className="reveal">Teach online. Get paid faster.</h2>
+        <div className="landing-new-grid">
+          <div className="landing-new-card reveal">
+            <span className="landing-new-badge">New</span>
+            <span className="feature-icon-chip">
+              <FaVideo />
+            </span>
+            <h3>Virtual lessons</h3>
+            <p>
+              Teach by video right inside Billio. Students join from a link, with
+              no account or download, and the lesson lands in your history.
+            </p>
+            <ul>
+              <li><FaCheck /> Students join from a link or a 6-character code</li>
+              <li><FaCheck /> You let them in from a waiting room</li>
+              <li><FaCheck /> Video, chat and mute, up to 10 people</li>
+              <li><FaCheck /> One tap after the call and it's ready to invoice</li>
+            </ul>
+            <p className="landing-new-note">Pro includes 30 hours a month. On Free, buy hours as you need them.</p>
+          </div>
+          <div className="landing-new-card reveal">
+            <span className="landing-new-badge">New</span>
+            <span className="feature-icon-chip">
+              <FaCreditCard />
+            </span>
+            <h3>Card and Apple Pay payments</h3>
+            <p>
+              Parents pay straight from the invoice link, and the invoice marks
+              itself paid. No more chasing payments by text.
+            </p>
+            <ul>
+              <li><FaCheck /> Credit card, debit card or Apple Pay</li>
+              <li><FaCheck /> A notification the moment a parent pays</li>
+              <li><FaCheck /> Withdraw to your bank whenever you like</li>
+              <li><FaCheck /> Venmo, PayPal and Zelle still work too</li>
+            </ul>
+            <p className="landing-new-note">On every plan. No monthly fee: Billio takes 1% plus Stripe's processing fee.</p>
+          </div>
+        </div>
+      </section>
+
       {/* ── Pricing ── */}
       <section className="pricing-section" id="pricing">
         <p className="section-label reveal">Simple pricing</p>
@@ -560,7 +617,7 @@ export default function LandingPage() {
         </h2>
         <p className="pricing-subtitle reveal">
           Use Billio for free, or start a 30-day Pro trial to unlock
-          automation, SMS, and unlimited students.
+          automation, SMS, virtual lessons, and unlimited students.
         </p>
 
         <div className="pricing-grid">
@@ -573,6 +630,8 @@ export default function LandingPage() {
               <li>Manual lesson tracking</li>
               <li>Basic student profiles</li>
               <li>Email invoices</li>
+              <li>Card and Apple Pay payments</li>
+              <li>Virtual lessons with hour packs</li>
               <li>Weekly calendar view</li>
             </ul>
             <Link
@@ -595,6 +654,8 @@ export default function LandingPage() {
             <p className="price-note">For coaches who want to automate more</p>
             <ul>
               <li>Unlimited active students</li>
+              <li>30 hours of virtual lessons a month</li>
+              <li>Card and Apple Pay payments</li>
               <li>Full lesson scheduling</li>
               <li>Automated invoice creation</li>
               <li>Email and text invoice sending</li>

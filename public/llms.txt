@@ -1,6 +1,6 @@
 # Billio
 
-> Billio is a mobile-first scheduling and invoicing app for people who teach, coach, train, tutor, or care for clients one-on-one or in small groups. It replaces spreadsheets and generic invoicing tools with one app to track students/clients, log lessons, and get paid. The word used for a "lesson" throughout the app — Lesson, Session, Event, Appointment, Meeting, or a custom word — is configurable per account in Settings, so the same product reads naturally across very different kinds of practices.
+> Billio is a mobile-first scheduling, invoicing, payments and virtual-lesson app for people who teach, coach, train, tutor, or care for clients one-on-one or in small groups. It replaces spreadsheets and generic invoicing tools with one app to track students/clients, log lessons, and get paid. The word used for a "lesson" throughout the app — Lesson, Session, Event, Appointment, Meeting, or a custom word — is configurable per account in Settings, so the same product reads naturally across very different kinds of practices.
 
 ## Product
 
@@ -16,6 +16,8 @@
 - Track per-student contact info, parent/guardian details, notes, and preferences.
 - Track billing status per lesson: unbilled, billed, paid, or overdue.
 - Generate and send invoices — by email on the Free plan, or email and SMS on Pro — manually or on an automated weekly schedule.
+- Card and Apple Pay payments (Accept Payments, every plan): parents pay from the invoice link, the invoice is marked paid, and the coach withdraws to their bank. No monthly fee; Billio takes 1% plus Stripe's processing fee. Venmo, PayPal and Zelle details can also appear on invoices.
+- Virtual lessons: video rooms students join from a link or 6-character code with no account or download; a waiting room the coach admits from; video, chat and mute for up to 10 people; and one-tap adding of the finished lesson to the coach's history for invoicing. Pro includes 30 hours a month; hour packs can be bought on any plan and never expire.
 - Built-in lesson timer to track and bill by elapsed time.
 - AI Assistant: create, update, and delete lessons and invoices by chatting or speaking naturally.
 - Branded, custom PDF invoices, including mileage billing at the national IRS rate.
@@ -25,8 +27,8 @@
 
 ## Pricing
 
-- Free — $0 forever, no credit card required: up to 5 active students, manual lesson tracking, manual invoice generation, email invoice sending, current-month calendar, recurring lesson scheduling.
-- Pro — $9.99/month with a 30-day free trial: unlimited active students, full lesson scheduling, automated invoice generation, automated invoice sending and review, email & SMS invoice sending, text message reminders, weekly billing workflow, unlimited calendar navigation, live lesson timer, earnings dashboard, custom PDF invoice generator, AI Assistant.
+- Free — $0 forever, no credit card required: up to 5 active students, manual lesson tracking, manual invoice generation, email invoice sending, card and Apple Pay payments, virtual lessons with purchased hours, current-month calendar, recurring lesson scheduling.
+- Pro — $9.99/month with a 30-day free trial: unlimited active students, 30 hours of virtual lessons a month, full lesson scheduling, automated invoice generation, automated invoice sending and review, email & SMS invoice sending, text message reminders, weekly billing workflow, unlimited calendar navigation, live lesson timer, earnings dashboard, custom PDF invoice generator, AI Assistant.
 
 ## Audience
 

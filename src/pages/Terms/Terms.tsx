@@ -19,7 +19,7 @@ function Terms() {
         <h1>Terms and Conditions</h1>
 
         <p className="legal-updated">
-          Last updated: November 8, 2026
+          Last updated: December 6, 2026
         </p>
 
         <p>
@@ -139,6 +139,18 @@ function Terms() {
         <h2>Venmo, PayPal, and Zelle</h2>
 
         <p>Coaches may choose to show their own Venmo, PayPal, or Zelle details on invoices. Those services are provided by third parties under their own terms. Billio does not process, hold, or verify those payments. Marking an invoice paid in Billio does not confirm that money was received.</p>
+
+        <h2>Virtual Lessons</h2>
+        <p>Virtual Lessons lets coaches hold video lessons in Billio. Calls are provided through our video provider, LiveKit. You decide who joins your calls, and you are responsible for the lessons you teach and for how your calls are used. Do not use Virtual Lessons for anything unlawful or harmful. Billio does not record calls.</p>
+
+        <p>A call ends automatically after 3 hours, or 10 minutes after the last student leaves.</p>
+
+        <h2>Virtual Lesson Hours</h2>
+        <p>Billio Pro includes 30 hours of Virtual Lessons each calendar month. Included hours reset on the 1st of each month and do not carry over. Time counts while you and at least one other person are connected to the call.</p>
+
+        <p>You can buy extra hours in packs on any plan. Bought hours do not expire and are used after your month's included hours. Purchases of hours are final and non-refundable, except where the law requires a refund. Hours bought in the iPhone app are subject to Apple's terms, and Apple handles refund requests for those purchases.</p>
+
+        <p>We may change the included hours or the price of hour packs for future purchases. Hours you have already bought are not affected.</p>
 
         <h2>Availability</h2>
 

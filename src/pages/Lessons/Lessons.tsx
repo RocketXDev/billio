@@ -24,6 +24,7 @@ import { showError, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
+import { seriesOccurrences, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
 import { useNavigate } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
@@ -37,7 +38,6 @@ import "../RecurringLessons/RecurringLessons.css"
 
 const RECURRING_DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
 const RECURRING_DAY_LABELS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
-const RECURRING_MAX_MONTHS = 12;
 const PRESET_EVENT_COLORS = ["#3b33d9", "#f59e0b", "#3b82f6", "#22c55e", "#dc2626"];
 
 // Minutes-before-lesson presets a coach can toggle on for reminders.
@@ -50,35 +50,14 @@ const REMINDER_OFFSET_PRESETS = [
   { minutes: 10080, label: "1 week before" },
 ];
 
+// A new series' dates (see lib/recurringSeries for the shared rules).
 function generateOccurrences(
   startDate: string,
   endDate: string,
   frequency: "weekly" | "biweekly",
   daysOfWeek: string[]
 ): string[] {
-  const dates: string[] = [];
-  const end = new Date(endDate + "T00:00:00");
-  const maxEnd = new Date(startDate + "T00:00:00");
-  maxEnd.setMonth(maxEnd.getMonth() + RECURRING_MAX_MONTHS);
-  const cap = end < maxEnd ? end : maxEnd;
-  const dayIndexes = daysOfWeek.map((d) => RECURRING_DAYS.indexOf(d)).filter((i) => i >= 0);
-  const jsToMon = (jsDay: number) => (jsDay === 0 ? 6 : jsDay - 1);
-  let cur = new Date(startDate + "T00:00:00");
-  const startWeekMs = new Date(startDate + "T00:00:00").getTime();
-  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-  while (cur <= cap) {
-    const monDay = jsToMon(cur.getDay());
-    if (dayIndexes.includes(monDay)) {
-      if (frequency === "weekly") {
-        dates.push(cur.toLocaleDateString("en-CA"));
-      } else {
-        const weekDiff = Math.floor((cur.getTime() - startWeekMs) / msPerWeek);
-        if (weekDiff % 2 === 0) dates.push(cur.toLocaleDateString("en-CA"));
-      }
-    }
-    cur.setDate(cur.getDate() + 1);
-  }
-  return dates;
+  return seriesOccurrences({ frequency, days_of_week: daysOfWeek, start_date: startDate, end_date: endDate });
 }
 
 function Lessons() {
@@ -781,7 +760,9 @@ function Lessons() {
         .select("*")
         .eq("id", lesson.recurring_series_id)
         .single();
-      if (series) {
+      // A stopped series (More > Recurring Lessons) can't be edited as a
+      // whole any more: its old lessons edit one at a time.
+      if (series && series.active !== false) {
         setSeriesData(series);
         setSeriesFrequency(series.frequency || "weekly");
         setSeriesDays(series.days_of_week || []);
@@ -887,8 +868,8 @@ function Lessons() {
         if (seriesDays.length === 0) { showWarning("Please select at least one day."); return; }
         if (!seriesEndDate) { showWarning("Please select an end date."); return; }
 
-        const today = new Date().toLocaleDateString("en-CA");
         const seriesPayload = {
+          title: lessonType.trim() || null,
           start_time: startTime,
           duration_minutes: Number(durationMinutes),
           hourly_rate: hourlyRate ? Number(hourlyRate) : null,
@@ -899,38 +880,24 @@ function Lessons() {
           updated_at: new Date().toISOString(),
         };
 
-        const { error: seriesUpdateError } = await supabase.from("recurring_lessons").update(seriesPayload).eq("id", seriesData.id);
+        const { error: seriesUpdateError } = await supabase.from("recurring_lessons").update(seriesPayload).eq("id", seriesData.id).eq("coach_id", coachId);
         if (seriesUpdateError) { showError("update the series", seriesUpdateError); return; }
 
-        // Delete future unbilled occurrences and regenerate
-        const { error: seriesDeleteError } = await supabase.from("lessons")
-          .delete()
-          .eq("recurring_series_id", seriesData.id)
-          .eq("billing_status", "unbilled")
-          .gte("lesson_date", today);
-        if (seriesDeleteError) { showError("update the series", seriesDeleteError); return; }
-
-        const occurrences = generateOccurrences(today, seriesEndDate, seriesFrequency, seriesDays);
-        if (occurrences.length > 0) {
-          const rate = hourlyRate ? parseFloat((Number(hourlyRate) * Number(durationMinutes) / 60).toFixed(2)) : null;
-          const lessonRows = occurrences.map((date) => ({
-            coach_id: coachId,
-            student_id: editingLesson.student_id,
-            lesson_date: date,
-            start_time: startTime,
-            duration_minutes: Number(durationMinutes),
-            lesson_type: lessonType || null,
-            hourly_rate: hourlyRate ? Number(hourlyRate) : null,
-            rate,
-            billing_status: "unbilled",
-            is_recurring: true,
-            recurring_series_id: seriesData.id,
-            recurring_occurrence_date: date,
-            notes: notes || null,
-          }));
-          const { data: insertedLessons, error: seriesInsertError } = await supabase.from("lessons").insert(lessonRows).select("id");
-          if (seriesInsertError) showError("update the series", seriesInsertError);
-          syncToGoogle("lesson", (insertedLessons || []).map((l: any) => l.id));
+        // Same rebuild as More > Recurring Lessons: only the series' own
+        // upcoming unbilled lessons are replaced; moved or invoiced ones stay.
+        const { error: seriesLessonsError, changedIds } = await writeSeriesLessons({
+          coachId,
+          seriesId: seriesData.id,
+          series: { ...seriesData, ...seriesPayload },
+          before: seriesData,
+          from: todayString(),
+        });
+        syncToGoogle("lesson", changedIds);
+        if (seriesLessonsError) {
+          queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
+          queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+          showError("update the series", seriesLessonsError);
+          return;
         }
 
         queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
@@ -1279,23 +1246,17 @@ function Lessons() {
   }
 
   async function handleDeleteSeries() {
-    if (isDeletingSeries || !seriesData) return;
+    if (isDeletingSeries || !seriesData || !coachId) return;
     setIsDeletingSeries(true);
     try {
-      const { error: deactivateError } = await supabase.from("recurring_lessons").update({ active: false }).eq("id", seriesData.id);
-      if (deactivateError) { showError("delete the series", deactivateError); return; }
-      const { data: toDelete } = await supabase.from("lessons")
-        .select("id")
-        .eq("recurring_series_id", seriesData.id)
-        .eq("billing_status", "unbilled")
-        .gte("lesson_date", new Date().toLocaleDateString("en-CA"));
-      const { error: deleteError } = await supabase.from("lessons")
-        .delete()
-        .eq("recurring_series_id", seriesData.id)
-        .eq("billing_status", "unbilled")
-        .gte("lesson_date", new Date().toLocaleDateString("en-CA"));
-      if (deleteError) showError("delete the series' upcoming lessons", deleteError);
-      syncToGoogle("lesson", (toDelete || []).map((l: any) => l.id));
+      const { error, changedIds } = await stopSeries(coachId, seriesData.id);
+      syncToGoogle("lesson", changedIds);
+      if (error) {
+        queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
+        queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+        showError("delete the series", error);
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
       setShowDeleteSeriesModal(false);
@@ -2958,7 +2919,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   {seriesDays.length > 0 && seriesEndDate && (
                     <div className="rl-preview">
                       <FaRedoAlt style={{ fontSize: 12, marginRight: 8, flexShrink: 0 }} />
-                      <span>Will regenerate <strong>{generateOccurrences(new Date().toLocaleDateString("en-CA"), seriesEndDate, seriesFrequency, seriesDays).length} future {term.lowerPlural}</strong> (unbilled only).</span>
+                      <span>Will regenerate <strong>{seriesOccurrences({ frequency: seriesFrequency, days_of_week: seriesDays, start_date: seriesData?.start_date || todayString(), end_date: seriesEndDate }, todayString()).length} future {term.lowerPlural}</strong> (unbilled only).</span>
                     </div>
                   )}
                 </>

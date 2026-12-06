@@ -10,42 +10,13 @@ import { showError, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId } from "../../lib/students";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
+import {
+  SERIES_DAYS, SERIES_DAY_LABELS, pushLessonsToGoogle, seriesOccurrences, stopSeries, todayString, writeSeriesLessons,
+} from "../../lib/recurringSeries";
 import "./RecurringLessons.css";
 
-const DAYS = ["monday","tuesday","wednesday","thursday","friday","saturday","sunday"];
-const DAY_LABELS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
-const MAX_MONTHS = 12;
-
-function generateOccurrences(
-  startDate: string,
-  endDate: string,
-  frequency: "weekly" | "biweekly",
-  daysOfWeek: string[]
-): string[] {
-  const dates: string[] = [];
-  const end = new Date(endDate + "T00:00:00");
-  const maxEnd = new Date(startDate + "T00:00:00");
-  maxEnd.setMonth(maxEnd.getMonth() + MAX_MONTHS);
-  const cap = end < maxEnd ? end : maxEnd;
-  const dayIndexes = daysOfWeek.map((d) => DAYS.indexOf(d)).filter((i) => i >= 0);
-  const jsToMon = (jsDay: number) => (jsDay === 0 ? 6 : jsDay - 1);
-  let cur = new Date(startDate + "T00:00:00");
-  const startWeekMs = new Date(startDate + "T00:00:00").getTime();
-  const msPerWeek = 7 * 24 * 60 * 60 * 1000;
-  while (cur <= cap) {
-    const monDay = jsToMon(cur.getDay());
-    if (dayIndexes.includes(monDay)) {
-      if (frequency === "weekly") {
-        dates.push(cur.toLocaleDateString("en-CA"));
-      } else {
-        const weekDiff = Math.floor((cur.getTime() - startWeekMs) / msPerWeek);
-        if (weekDiff % 2 === 0) dates.push(cur.toLocaleDateString("en-CA"));
-      }
-    }
-    cur.setDate(cur.getDate() + 1);
-  }
-  return dates;
-}
+const DAYS = SERIES_DAYS;
+const DAY_LABELS = SERIES_DAY_LABELS;
 
 export default function RecurringLessons() {
   const navigate = useNavigate();
@@ -82,9 +53,14 @@ export default function RecurringLessons() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // Editing only rebuilds from today on (keeping lessons you moved or
+  // invoiced), so the preview counts from today too.
   const previewCount =
     rangeStart && rangeEnd && formDays.length > 0
-      ? generateOccurrences(rangeStart, rangeEnd, formFrequency, formDays).length
+      ? seriesOccurrences(
+          { frequency: formFrequency, days_of_week: formDays, start_date: rangeStart, end_date: rangeEnd },
+          editingSeries ? todayString() : undefined
+        ).length
       : 0;
 
   const { data: coachRatesData } = useQuery({
@@ -272,7 +248,7 @@ export default function RecurringLessons() {
       const seriesPayload = {
         coach_id: coachId,
         student_id: studentId,
-        title: formTitle || null,
+        title: formTitle.trim() || null,
         start_time: formStartTime,
         duration_minutes: Number(formDuration),
         hourly_rate: formHourlyRate ? Number(formHourlyRate) : null,
@@ -285,15 +261,10 @@ export default function RecurringLessons() {
         updated_at: new Date().toISOString(),
       };
 
-      let seriesId = editingSeries?.id;
-
+      let seriesId = editingSeries?.id as string | undefined;
       if (editingSeries) {
-        await supabase.from("recurring_lessons").update(seriesPayload).eq("id", seriesId);
-        await supabase.from("lessons")
-          .delete()
-          .eq("recurring_series_id", seriesId)
-          .eq("billing_status", "unbilled")
-          .gte("lesson_date", new Date().toLocaleDateString("en-CA"));
+        const { error } = await supabase.from("recurring_lessons").update(seriesPayload).eq("id", seriesId).eq("coach_id", coachId);
+        if (error) { showError("update the series", error); return; }
       } else {
         const { data: newSeries, error } = await supabase
           .from("recurring_lessons").insert(seriesPayload).select().single();
@@ -301,36 +272,19 @@ export default function RecurringLessons() {
         seriesId = newSeries.id;
       }
 
-      const genStart = editingSeries ? new Date().toLocaleDateString("en-CA") : rangeStart;
-      const occurrences = generateOccurrences(genStart, rangeEnd, formFrequency, formDays);
-
-      if (occurrences.length > 0) {
-        const parsedRate = formHourlyRate ? Number(formHourlyRate) : null;
-        const rate = parsedRate
-          ? parseFloat((parsedRate * Number(formDuration) / 60).toFixed(2))
-          : null;
-
-        const lessonRows = occurrences.map((date) => ({
-          coach_id: coachId,
-          student_id: studentId,
-          lesson_date: date,
-          start_time: formStartTime,
-          duration_minutes: Number(formDuration),
-          hourly_rate: parsedRate,
-          rate,
-          billing_status: "unbilled",
-          is_recurring: true,
-          recurring_series_id: seriesId,
-          recurring_occurrence_date: date,
-          notes: formNotes || null,
-        }));
-
-        const { error: lessonError } = await supabase.from("lessons").insert(lessonRows);
-        if (lessonError) { console.log("Lesson insert error:", lessonError); showError("create the series lessons", lessonError); }
-      }
-
+      // The same rebuild the Lessons page's "Entire series" edit uses: only
+      // the series' own upcoming unbilled lessons are replaced.
+      const { error: lessonsError, changedIds } = await writeSeriesLessons({
+        coachId,
+        seriesId: seriesId!,
+        series: seriesPayload,
+        before: editingSeries,
+        from: editingSeries ? todayString() : rangeStart,
+      });
+      pushLessonsToGoogle(changedIds);
       queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+      if (lessonsError) { showError(editingSeries ? "update the series lessons" : "create the series lessons", lessonsError); return; }
       setShowForm(false);
     } finally {
       setIsSaving(false);
@@ -338,17 +292,14 @@ export default function RecurringLessons() {
   }
 
   async function handleDelete() {
-    if (!deletingId || isDeleting) return;
+    if (!deletingId || isDeleting || !coachId) return;
     setIsDeleting(true);
     try {
-      await supabase.from("recurring_lessons").update({ active: false }).eq("id", deletingId);
-      await supabase.from("lessons")
-        .delete()
-        .eq("recurring_series_id", deletingId)
-        .eq("billing_status", "unbilled")
-        .gte("lesson_date", new Date().toLocaleDateString("en-CA"));
+      const { error, changedIds } = await stopSeries(coachId, deletingId);
+      pushLessonsToGoogle(changedIds);
       queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+      if (error) { showError("stop the series", error); return; }
       setShowDeleteModal(false);
       setDeletingId(null);
     } finally {
@@ -490,9 +441,9 @@ export default function RecurringLessons() {
                 )}
               </div>
 
-              {/* Title */}
+              {/* Lesson type: the same field as "Lesson Type" on the Lessons page */}
               <div className="input-block">
-                <label>Title (optional)</label>
+                <label>{term.singular} Type (optional)</label>
                 <input type="text" value={formTitle} onChange={(e) => setFormTitle(e.target.value)} placeholder={`e.g. Piano ${term.lower}`} />
               </div>
 

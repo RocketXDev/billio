@@ -20,6 +20,7 @@ import {
   FaHistory
 } from "react-icons/fa";
 import { IoShareOutline } from "react-icons/io5";
+import { groupInvoiceArchive } from "../../lib/invoiceArchive";
 import { supabase } from "../../lib/supabaseClient";
 import { showError } from "../../lib/notify";
 import { haptic, isNativeApp, shareText } from "../../lib/native";
@@ -95,6 +96,7 @@ function Invoices() {
   const [invoiceDetailViewLoading, setInvoiceDetailViewLoading] = useState(false);
   const [openMonths, setOpenMonths] = useState<any>({});
   const [openWeeks, setOpenWeeks] = useState<any>({});
+  const [openYears, setOpenYears] = useState<Record<string, boolean>>({});
 
   // Invoices settings
   const [showInvoiceSettings, setShowInvoiceSettings] = useState(false);
@@ -1493,51 +1495,11 @@ function Invoices() {
     }
   }
 
-  function getMonthWeekBucket(dateStr: string) {
-    const date = new Date(`${dateStr}T00:00:00`);
-    const day = date.getDate();
-    const year = date.getFullYear();
-    const month = date.getMonth();
-
-    let bucketStart: number;
-    if (day <= 7) bucketStart = 1;
-    else if (day <= 14) bucketStart = 8;
-    else if (day <= 21) bucketStart = 15;
-    else bucketStart = 22;
-
-    const lastDayOfMonth = new Date(year, month + 1, 0).getDate();
-    const bucketEnd = bucketStart === 22 ? lastDayOfMonth : bucketStart + 6;
-
-    const start = new Date(year, month, bucketStart);
-    const end = new Date(year, month, bucketEnd);
-
-    return {
-      monthLabel: start.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
-      weekKey: `${year}-${String(month + 1).padStart(2, "0")}-${String(bucketStart).padStart(2, "0")}`,
-      weekLabel: `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`,
-    };
-  }
-
-  const groupedPastInvoices = pastInvoices.reduce((groups: any, invoice: any) => {
-    const lessonDates = (invoice.invoice_lessons || [])
-      .map((il: any) => il.lessons?.lesson_date)
-      .filter(Boolean)
-      .sort();
-
-    const firstDate = lessonDates[0];
-    const anchorRaw = firstDate || invoice.period_start || invoice.issue_date || invoice.created_at;
-    const anchorDate = (anchorRaw || "").slice(0, 10);
-
-    const { monthLabel, weekKey, weekLabel } = getMonthWeekBucket(anchorDate);
-
-    if (!groups[monthLabel]) groups[monthLabel] = {};
-    if (!groups[monthLabel][weekKey]) {
-      groups[monthLabel][weekKey] = { label: weekLabel, invoices: [] };
-    }
-    groups[monthLabel][weekKey].invoices.push(invoice);
-
-    return groups;
-  }, {});
+  // Year → January…December → week, oldest first (lib/invoiceArchive).
+  const invoiceArchive = groupInvoiceArchive(pastInvoices);
+  const latestArchiveYear = invoiceArchive[invoiceArchive.length - 1]?.year;
+  // The most recent year starts open; the others start folded.
+  const isYearOpen = (year: string) => openYears[year] ?? year === latestArchiveYear;
 
   // What a schedule is stored as, and the anchor it counts from: kept while
   // the schedule is unchanged, so saving other settings doesn't restart it.
@@ -1848,54 +1810,64 @@ function Invoices() {
                   <p className="invoices-empty">No past invoices.</p>
                 ) : (
                   <div className="invoice-archive">
-                    {Object.entries(groupedPastInvoices).map(
-                      ([monthLabel, weeks]: any) => (
-                        <div key={monthLabel} className="invoice-month-group">
+                    {invoiceArchive.map((year) => (
+                      <div key={year.year} className="invoice-year-group">
+                        <button
+                          type="button"
+                          className="invoice-year-toggle"
+                          aria-expanded={isYearOpen(year.year)}
+                          onClick={() => setOpenYears((prev) => ({ ...prev, [year.year]: !isYearOpen(year.year) }))}
+                        >
+                          <span>
+                            {isYearOpen(year.year) ? <FaChevronDown /> : <FaChevronRight />}
+                            {year.year}
+                          </span>
+                          <strong>
+                            {year.count} {year.count === 1 ? "invoice" : "invoices"}
+                          </strong>
+                        </button>
+
+                        {isYearOpen(year.year) && year.months.map((month) => (
+                        <div key={month.key} className="invoice-month-group">
                           <button
                             type="button"
                             className="invoice-month-toggle"
                             onClick={() =>
                               setOpenMonths((prev: any) => ({
                                 ...prev,
-                                [monthLabel]: !prev[monthLabel],
+                                [month.key]: !prev[month.key],
                               }))
                             }
                           >
                             <span>
-                              {openMonths[monthLabel] ? (
+                              {openMonths[month.key] ? (
                                 <FaChevronDown />
                               ) : (
                                 <FaChevronRight />
                               )}
 
-                              {monthLabel}
+                              {month.label}
                             </span>
 
-                            <strong>
-                              {(Object.values(weeks) as any[]).reduce(
-                                (sum: number, week: any) =>
-                                  sum + week.invoices.length,
-                                0
-                              )}
-                            </strong>
+                            <strong>{month.count}</strong>
                           </button>
 
-                          {openMonths[monthLabel] && (
+                          {openMonths[month.key] && (
                             <div className="invoice-week-list">
-                              {Object.entries(weeks).map(([weekKey, week]: any) => (
-                                <div key={weekKey} className="invoice-week-group">
+                              {month.weeks.map((week) => (
+                                <div key={week.key} className="invoice-week-group">
                                   <button
                                     type="button"
                                     className="invoice-week-toggle"
                                     onClick={() =>
                                       setOpenWeeks((prev: any) => ({
                                         ...prev,
-                                        [weekKey]: !prev[weekKey],
+                                        [week.key]: !prev[week.key],
                                       }))
                                     }
                                   >
                                     <span>
-                                      {openWeeks[weekKey] ? (
+                                      {openWeeks[week.key] ? (
                                         <FaChevronDown />
                                       ) : (
                                         <FaChevronRight />
@@ -1906,7 +1878,7 @@ function Invoices() {
                                     <strong>{week.invoices.length}</strong>
                                   </button>
 
-                                  {openWeeks[weekKey] && (
+                                  {openWeeks[week.key] && (
                                     <div className="invoices-group-card">
                                       {week.invoices.map((invoice: any) => (
                                         <div key={invoice.id} className="invoices-row past-invoice-row" style={{ cursor: "pointer" }} onClick={() => openInvoiceDetailView(invoice)}>
@@ -1938,8 +1910,9 @@ function Invoices() {
                             </div>
                           )}
                         </div>
-                      )
-                    )}
+                        ))}
+                      </div>
+                    ))}
                   </div>
                 )}
               </section>

@@ -102,6 +102,179 @@ test("Invoices opened right after the Dashboard still offers Combine for sibling
   assert.equal(fake.requests("POST", "fn:send-single-invoice").length, 0, "did not send a lone invoice");
 });
 
+// ── Past invoices archive ───────────────────────────────────────────────────
+
+function seedPaidInvoices(fake: ReturnType<typeof seedWorld>) {
+  // Deliberately out of order, across two years, with a January in each.
+  const paid = (id: string, period: string, number: string) => ({
+    id, coach_id: "coach-1", student_id: "student-1", invoice_number: number, status: "paid", total: 60,
+    issue_date: period, due_date: period, period_start: period, period_end: period, invoice_group_id: null, pdf_path: null, notes: null,
+  });
+  fake.db.invoices.push(
+    paid("p-jan27", "2027-01-11", "INV-2001"),
+    paid("p-mar26", "2026-03-16", "INV-1003"),
+    paid("p-jan26", "2026-01-12", "INV-1001"),
+    paid("p-sep26", "2026-09-07", "INV-1005"),
+    paid("p-mar26b", "2026-03-02", "INV-1002"),
+  );
+}
+
+test("Past invoices are grouped by year, then January to December", async () => {
+  const fake = seedWorld();
+  seedPaidInvoices(fake);
+  app = await openApp(fake, "/invoices");
+  const { page } = app;
+  const years = page.locator(".invoice-year-toggle");
+  await years.first().waitFor();
+  assert.deepEqual(await years.locator("span").allInnerTexts(), ["2026", "2027"]);
+
+  // The latest year starts open, earlier ones folded.
+  const months = () => page.locator(".invoice-month-toggle span").allInnerTexts();
+  assert.deepEqual(await months(), ["January"], "only 2027's months show");
+  await years.filter({ hasText: "2026" }).click();
+  assert.deepEqual(await months(), ["January", "March", "September", "January"], "2026 in month order, then 2027");
+  assert.match(await years.filter({ hasText: "2026" }).innerText(), /4 invoices/);
+
+  const march = page.locator(".invoice-month-group", { has: page.locator(".invoice-month-toggle", { hasText: "March" }) });
+  await march.locator(".invoice-month-toggle").click();
+  assert.deepEqual(await march.locator(".invoice-week-toggle span").allInnerTexts(), ["Mar 1 – Mar 7", "Mar 15 – Mar 21"]);
+  await march.locator(".invoice-week-toggle").first().click();
+  await march.getByText("INV-1002").waitFor();
+});
+
+// ── Recurring lessons (Lessons page ⇄ More > Recurring Lessons) ─────────────
+
+// Liam, Thursdays 15:00, Oct 1 – Oct 29, "Piano". Oct 22 is already invoiced
+// and Oct 29 was moved to Friday Oct 30 at 17:00.
+function seedLiamSeries(fake: ReturnType<typeof seedWorld>) {
+  fake.db.recurring_lessons = [{
+    id: "series-liam", coach_id: "coach-1", student_id: "student-2", title: "Piano", start_time: "15:00:00",
+    duration_minutes: 60, hourly_rate: 60, frequency: "weekly", days_of_week: ["thursday"],
+    start_date: "2026-10-01", end_date: "2026-10-29", notes: null, active: true,
+  }];
+  const row = (date: string, extra: Record<string, unknown> = {}) => ({
+    id: `sl-${date}`, coach_id: "coach-1", student_id: "student-2", lesson_date: date, start_time: "15:00:00",
+    duration_minutes: 60, lesson_type: "Piano", hourly_rate: 60, rate: 60, billing_status: "unbilled", notes: null,
+    is_recurring: true, recurring_series_id: "series-liam", recurring_occurrence_date: date, group_lesson_id: null, ...extra,
+  });
+  fake.db.lessons.push(
+    row("2026-10-01"), row("2026-10-08"), row("2026-10-15"),
+    row("2026-10-22", { billing_status: "billed" }),
+    row("2026-10-30", { id: "sl-moved", start_time: "17:00:00", recurring_occurrence_date: "2026-10-29" }),
+  );
+}
+const seriesRows = (fake: ReturnType<typeof seedWorld>) =>
+  fake.rows("lessons").filter((l) => l.recurring_series_id === "series-liam");
+
+test("A series made in Recurring Lessons gets its type on the Lessons page", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/recurring-lessons");
+  const { page } = app;
+  await page.locator(".rl-add-btn:visible").first().click();
+  await page.getByPlaceholder("Enter or search student").fill("Liam Chen");
+  await page.getByPlaceholder(/^e\.g\. Piano/).fill("Piano");
+  await page.locator(".rl-day-btn", { hasText: "Thu" }).click();
+  await page.locator(".invoices-save-btn").click();
+  await waitFor(() => fake.rows("lessons").filter((l) => l.recurring_series_id).length === 5, "five Thursdays in October");
+  const series = fake.rows("recurring_lessons")[0];
+  assert.equal(series.title, "Piano");
+  for (const lesson of fake.rows("lessons").filter((l) => l.recurring_series_id)) {
+    assert.equal(lesson.lesson_type, "Piano", `${lesson.lesson_date} has the series' type`);
+    assert.equal(lesson.recurring_series_id, series.id);
+  }
+});
+
+test("Editing the entire series on the Lessons page updates More > Recurring Lessons", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.getByRole("button", { name: "Entire series" }).click();
+  await page.locator("#editLessonType").fill("Theory");
+  await page.locator("#editDurationMinutes").fill("45");
+  await page.getByRole("button", { name: "Update Series" }).click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].title === "Theory", "series renamed");
+  await waitFor(() => seriesRows(fake).some((l) => l.lesson_date === "2026-10-15" && l.duration_minutes === 45), "rebuilt");
+
+  const on = (date: string) => seriesRows(fake).filter((l) => (l.recurring_occurrence_date || l.lesson_date) === date);
+  assert.equal(on("2026-10-15")[0].lesson_type, "Theory");
+  assert.equal(on("2026-10-08")[0].duration_minutes, 60, "past lessons untouched");
+  assert.equal(on("2026-10-22").length, 1, "invoiced lesson kept, not duplicated");
+  assert.equal(on("2026-10-22")[0].billing_status, "billed");
+  assert.equal(on("2026-10-29").length, 1, "the lesson moved to Friday isn't recreated on Thursday");
+  assert.equal(on("2026-10-29")[0].id, "sl-moved");
+
+  await app.goto("/recurring-lessons");
+  const card = page.locator(".rl-card", { hasText: "Liam Chen" });
+  await card.waitFor();
+  assert.match(await card.innerText(), /Theory/);
+  assert.match(await card.innerText(), /45 min/);
+});
+
+test("Editing a series in Recurring Lessons keeps moved and invoiced lessons", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  app = await openApp(fake, "/recurring-lessons");
+  const { page } = app;
+  await page.locator(".rl-card", { hasText: "Liam Chen" }).locator(".rl-edit-btn").click();
+  await page.getByPlaceholder("60", { exact: true }).fill("30");
+  await page.locator(".invoices-save-btn").click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].duration_minutes === 30, "series saved");
+  await waitFor(() => seriesRows(fake).some((l) => l.lesson_date === "2026-10-15" && l.duration_minutes === 30), "rebuilt");
+
+  const on = (date: string) => seriesRows(fake).filter((l) => (l.recurring_occurrence_date || l.lesson_date) === date);
+  assert.deepEqual(
+    seriesRows(fake).map((l) => l.lesson_date).sort(),
+    ["2026-10-01", "2026-10-08", "2026-10-15", "2026-10-22", "2026-10-30"],
+    "one lesson per Thursday, nothing new before the series start or on the moved slot"
+  );
+  assert.equal(on("2026-10-15")[0].lesson_type, "Piano", "the series' type carries over");
+  assert.equal(on("2026-10-22")[0].billing_status, "billed");
+  assert.equal(on("2026-10-29")[0].id, "sl-moved");
+  assert.equal(on("2026-10-01")[0].duration_minutes, 60, "past lessons untouched");
+});
+
+test("Deleting a series on the Lessons page removes it from Recurring Lessons", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.getByRole("button", { name: "Entire series" }).click();
+  await page.locator(".delete-lesson-btn", { hasText: "Delete Series" }).click();
+  await page.locator(".billio-danger-btn").click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].active === false, "series stopped");
+  await waitFor(() => !seriesRows(fake).some((l) => l.lesson_date === "2026-10-15"), "upcoming lesson removed");
+  assert.deepEqual(seriesRows(fake).map((l) => l.id).sort(), ["sl-2026-10-01", "sl-2026-10-08", "sl-2026-10-22"],
+    "past and invoiced lessons stay; the upcoming moved one goes with the series");
+
+  await app.goto("/recurring-lessons");
+  await page.getByText(/No recurring lessons yet/i).waitFor();
+
+  // An old lesson of the stopped series edits on its own, with no series option.
+  await app.goto("/lessons");
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*8\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.locator("#editLessonDate").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Entire series" }).count(), 0);
+});
+
+test("Stopping a series in Recurring Lessons clears its upcoming lessons from the Lessons page", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  app = await openApp(fake, "/recurring-lessons");
+  const { page } = app;
+  await page.locator(".rl-card", { hasText: "Liam Chen" }).locator(".rl-delete-btn").click();
+  await page.getByRole("button", { name: "Stop Series" }).click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].active === false, "series stopped");
+  await waitFor(() => !seriesRows(fake).some((l) => l.lesson_date === "2026-10-15"), "upcoming lesson removed");
+  assert.equal(await popup(page).count(), 0, "no error popup");
+  assert.ok(seriesRows(fake).some((l) => l.lesson_date === "2026-10-22"), "invoiced lesson stays");
+});
+
 // ── Group classes ───────────────────────────────────────────────────────────
 
 test("Editing a group class keeps sessions added from the Lessons page", async () => {

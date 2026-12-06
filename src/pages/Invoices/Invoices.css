@@ -980,6 +980,34 @@
 
 .invoice-archive { display: flex; flex-direction: column; gap: 12px; }
 
+/* Year → its months (each month is its own card below the year line). */
+.invoice-year-group { display: flex; flex-direction: column; gap: 10px; }
+
+.invoice-year-toggle {
+  width: 100%;
+  margin: 0;
+  padding: 6px 4px;
+  border: none;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--main-text);
+  font-size: 20px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+}
+
+.invoice-year-toggle span { display: inline-flex; align-items: center; gap: 8px; }
+.invoice-year-toggle svg { font-size: 14px; color: var(--secondary-text); }
+
+.invoice-year-toggle strong {
+  color: var(--secondary-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .invoice-month-group {
   background: var(--card-bg);
   border: 1px solid var(--border);

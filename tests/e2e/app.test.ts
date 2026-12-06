@@ -1073,7 +1073,7 @@ test("If the status check fails, Payments offers a retry and stays on the page",
   await page.getByRole("button", { name: "Set up card payments" }).waitFor();
 });
 
-test("Accept Payments sits under Group Lessons and Virtual Lessons, and can't be pinned", async () => {
+test("Accept Payments sits under Group Lessons and Virtual Lessons, and can be pinned", async () => {
   const fake = seedWorld();
   fake.functionResponses["connect-account"] = () => connectStatus("not_started");
   app = await openApp(fake, "/more");
@@ -1083,7 +1083,7 @@ test("Accept Payments sits under Group Lessons and Virtual Lessons, and can't be
   const group = titles.findIndex((t) => t.startsWith("Group"));
   assert.equal(titles[group + 1], "Virtual Lessons");
   assert.equal(titles[group + 2], "Accept Payments");
-  assert.equal(await page.locator(".more-card", { hasText: "Accept Payments" }).locator(".more-pin-btn").count(), 0);
+  assert.equal(await page.locator(".more-card", { hasText: "Accept Payments" }).locator(".more-pin-btn").count(), 1);
   assert.equal(await page.locator(".more-list-item", { hasText: "Payments" }).count(), 0, "not in Account any more");
 });
 
@@ -1421,8 +1421,8 @@ test("Virtual Lessons: in More under Group Lessons, showing the coach's rooms an
   await card.waitFor();
   const titles = await page.locator(".more-card h3").allInnerTexts();
   assert.equal(titles[titles.findIndex((t) => t.startsWith("Group")) + 1], "Virtual Lessons");
-  // Not pinnable while it's new (like Accept Payments).
-  assert.equal(await card.locator(".more-pin-btn").count(), 0);
+  // Pinnable to the Dashboard, like the other tools.
+  assert.equal(await card.locator(".more-pin-btn").count(), 1);
   await card.click();
 
   await page.getByText("2.5", { exact: true }).waitFor();
@@ -1682,5 +1682,42 @@ test("Deleting an archived student goes through the one-step database delete", a
   );
   // Not the old two steps (they stop working once coaches only see their own students).
   assert.equal(fake.requests("DELETE", "students").length, 0);
+});
+
+test("Virtual Lessons and Accept Payments can be pinned to the Dashboard", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["connect-account"] = () => connectStatus("not_started");
+  fake.functionResponses["virtual-room"] = () => virtualOverview();
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  for (const title of ["Virtual Lessons", "Accept Payments"]) {
+    await page.locator(".more-card", { hasText: title }).locator(".more-pin-btn").click();
+  }
+  await waitFor(
+    () => {
+      const pinned = fake.rows("coaches")[0].dashboard_widgets?.pinned ?? [];
+      return pinned.includes("virtual-lessons") && pinned.includes("payments");
+    },
+    "both pinned",
+  );
+  await page.locator(".desktop-nav-link", { hasText: "Dashboard" }).click();
+  const quick = page.locator(".quick-tools-row").first();
+  await quick.locator(".quick-tool-card", { hasText: "Virtual Lessons" }).waitFor({ state: "attached" });
+  await quick.locator(".quick-tool-card", { hasText: "Accept Payments" }).waitFor({ state: "attached" });
+  assert.equal(await quick.locator('.quick-tool-card[href="/virtual-lessons"]').count(), 1);
+  assert.equal(await quick.locator('.quick-tool-card[href="/payments"]').count(), 1);
+});
+
+test("A pinned Accept Payments leaves the Dashboard when the coach no longer has payments", async () => {
+  const fake = seedWorld();
+  fake.db.coaches[0].dashboard_widgets = { pinned: ["payments", "timer"], quickToolsPosition: 3 };
+  fake.functionResponses["connect-account"] = () => ({ available: false });
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  const quick = page.locator(".quick-tools-row").first();
+  await quick.locator(".quick-tool-card", { hasText: "Timer" }).waitFor({ state: "attached" });
+  await waitFor(() => fake.requests("POST", "fn:connect-account").length > 0, "payments status checked");
+  await page.waitForTimeout(500);
+  assert.equal(await quick.locator('.quick-tool-card[href="/payments"]').count(), 0);
 });
 

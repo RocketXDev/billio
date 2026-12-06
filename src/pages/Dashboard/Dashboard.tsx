@@ -29,7 +29,10 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
 import { useSettings } from "../../hooks/useSettings";
 import { useDashboardWidgets } from "../../hooks/useDashboardWidgets";
-import { getDashboardTool } from "../../lib/dashboardTools";
+import { useCoachIdentity } from "../../hooks/useCoachIdentity";
+import { getDashboardTool, PAYMENTS_TOOL } from "../../lib/dashboardTools";
+import { connectStatusKey, fetchConnectAvailable, paymentsEnabledFor, rememberedConnectAvailable } from "../../lib/connect";
+import { virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { InstallBanner, InstallGuide } from "../../components/InstallGuide/InstallGuide";
 import { useInstallPrompt } from "../../hooks/useInstallPrompt";
@@ -87,6 +90,23 @@ function generateOccurrences(
 
 function QuickToolsSection({ pinned }: { pinned: string[] }) {
   const term = useLessonTerm();
+  const { coachId } = useCoachIdentity();
+  // Virtual Lessons and Accept Payments only show while this coach has them
+  // (same checks as More), so a pinned one never leads to a closed page.
+  const paymentsPinned = pinned.includes(PAYMENTS_TOOL.slug) && paymentsEnabledFor(coachId);
+  const { data: paymentsAvailable } = useQuery({
+    queryKey: connectStatusKey(coachId),
+    queryFn: () => fetchConnectAvailable(coachId),
+    enabled: paymentsPinned,
+    initialData: () => rememberedConnectAvailable(coachId) ?? true,
+    initialDataUpdatedAt: 0,
+  });
+  const available = (slug: string) =>
+    slug === "virtual-lessons"
+      ? virtualLessonsEnabledFor(coachId)
+      : slug === PAYMENTS_TOOL.slug
+        ? paymentsPinned && !!paymentsAvailable
+        : true;
   const { setNodeRef, transform, listeners, attributes, isDragging } = useDraggable({
     id: "quickTools",
   });
@@ -116,7 +136,7 @@ function QuickToolsSection({ pinned }: { pinned: string[] }) {
       <div className="quick-tools-row">
         {pinned.map((slug) => {
           const tool = getDashboardTool(slug, term);
-          if (!tool) return null;
+          if (!tool || !available(slug)) return null;
           return (
             <Link key={slug} to={`/${slug}`} className="quick-tool-card">
               <div className="quick-tool-icon">{tool.icon}</div>

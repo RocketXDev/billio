@@ -16,8 +16,6 @@ import {
   FaLock,
   FaThumbtack,
   FaGift,
-  FaCreditCard,
-  FaVideo,
 } from "react-icons/fa";
 import { Link } from "react-router-dom";
 import "./More.css";
@@ -25,21 +23,13 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { usePlan } from "../../hooks/usePlan";
 import { useDashboardWidgets } from "../../hooks/useDashboardWidgets";
-import { getDashboardTools, type DashboardTool } from "../../lib/dashboardTools";
+import { getDashboardTools, PAYMENTS_TOOL, virtualLessonsTool } from "../../lib/dashboardTools";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
 import { useFirstVisitTour } from "../../lib/tours";
 import { connectStatusKey, fetchConnectAvailable, paymentsEnabledFor, rememberedConnectAvailable } from "../../lib/connect";
 import { virtualLessonsEnabledFor } from "../../lib/virtualLessons";
-
-const PAYMENTS_TOOL: DashboardTool = {
-  slug: "payments",
-  icon: <FaCreditCard />,
-  title: "Accept Payments",
-  desc: "Let parents pay invoices by card or Apple Pay.",
-  free: true,
-};
 
 export default function More() {
   const navigate = useNavigate();
@@ -62,13 +52,7 @@ export default function More() {
 
   // Virtual lessons: open to every plan (Free coaches see how to get hours on
   // the page itself). Order: Group Lessons, Virtual Lessons, Accept Payments.
-  const virtualTool: DashboardTool = {
-    slug: "virtual-lessons",
-    icon: <FaVideo />,
-    title: `Virtual ${term.plural}`,
-    desc: `Video ${term.lowerPlural} students join from a link, no account needed.`,
-    free: true,
-  };
+  const virtualTool = virtualLessonsTool(term);
   const showVirtual = virtualLessonsEnabledFor(coachId);
   const tools = DASHBOARD_TOOLS.flatMap((tool) =>
     tool.slug === "group-lessons"
@@ -141,7 +125,7 @@ export default function More() {
               );
             }
 
-            const canPin = isPro && slug !== PAYMENTS_TOOL.slug && slug !== "virtual-lessons";
+            const canPin = isPro;
             const pinBtn = canPin && (
               <button
                 type="button"

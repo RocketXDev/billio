@@ -1,4 +1,4 @@
-import { FaChartLine, FaClock, FaFilePdf, FaGoogle, FaRedoAlt, FaRobot, FaUserFriends } from "react-icons/fa";
+import { FaChartLine, FaClock, FaCreditCard, FaFilePdf, FaGoogle, FaRedoAlt, FaRobot, FaUserFriends, FaVideo } from "react-icons/fa";
 import type { useLessonTerm } from "../hooks/useLessonTerm";
 import { isNativeApp } from "./native";
 
@@ -73,6 +73,28 @@ export function getDashboardTools(term: LessonTerm): DashboardTool[] {
   return isNativeApp ? tools.filter((tool) => !tool.comingSoon) : tools;
 }
 
+// Tools only some coaches have, listed on More under Group Lessons (when the
+// coach has them) and pinnable to the Dashboard like the others. Whether a
+// coach has them is decided where they're shown (More, Dashboard), with
+// virtualLessonsEnabledFor / paymentsEnabledFor + the connect status.
+export function virtualLessonsTool(term: LessonTerm): DashboardTool {
+  return {
+    slug: "virtual-lessons",
+    icon: <FaVideo />,
+    title: `Virtual ${term.plural}`,
+    desc: `Video ${term.lowerPlural} students join from a link, no account needed.`,
+    free: true,
+  };
+}
+
+export const PAYMENTS_TOOL: DashboardTool = {
+  slug: "payments",
+  icon: <FaCreditCard />,
+  title: "Accept Payments",
+  desc: "Let parents pay invoices by card or Apple Pay.",
+  free: true,
+};
+
 export function getDashboardTool(slug: string, term: LessonTerm) {
-  return getDashboardTools(term).find((tool) => tool.slug === slug);
+  return [...getDashboardTools(term), virtualLessonsTool(term), PAYMENTS_TOOL].find((tool) => tool.slug === slug);
 }

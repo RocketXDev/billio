@@ -76,6 +76,17 @@
   white-space: nowrap;
 }
 
+.vc-timer {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--vc-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 .vc-logo {
   height: 22px;
   width: auto;

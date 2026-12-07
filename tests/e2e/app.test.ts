@@ -2006,6 +2006,27 @@ test("Coach call: the expand button enlarges a video and goes back to the grid",
   await page.locator(".lk-grid-layout").waitFor();
 });
 
+test("Coach call: a call timer shows, and Flip camera stays hidden on a computer", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) =>
+    body.action === "start"
+      ? {
+          url: "wss://livekit.e2e.invalid", token: "e2e", callId: "call-1", limit: "time", secondsLeft: 3600,
+          room: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "live", created_at: "2026-10-01T00:00:00Z" },
+          hours: { includedSeconds: 108000, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 108000 },
+        }
+      : { ok: true };
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  await page.context().routeWebSocket(/livekit\.e2e\.invalid/, () => {});
+  await page.context().route(/livekit\.e2e\.invalid/, () => new Promise(() => {}));
+  await page.goto(page.url().replace(/\/more$/, "/virtual-lessons/call/room-p"));
+  const timer = page.getByLabel("Call length");
+  await timer.waitFor();
+  assert.match(await timer.innerText(), /^\d+:\d{2}$/);
+  assert.equal(await page.getByRole("button", { name: "Flip camera" }).count(), 0);
+});
+
 test("After a virtual lesson: the coach adds it to their history, pre-filled from the call", async () => {
   const fake = seedWorld();
   fake.functionResponses["virtual-room"] = (body: any) => (body.action === "overview" ? virtualOverview() : { ok: true });

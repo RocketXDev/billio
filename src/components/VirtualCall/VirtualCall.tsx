@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { FaThLarge, FaUser } from "react-icons/fa";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { FaSyncAlt, FaThLarge, FaUser } from "react-icons/fa";
 import "@livekit/components-styles";
 import "./VirtualCall.css";
-import { Track, type DisconnectReason } from "livekit-client";
+import { Track, type DisconnectReason, type LocalVideoTrack } from "livekit-client";
 import {
   CarouselLayout,
   Chat,
@@ -15,7 +15,10 @@ import {
   LiveKitRoom,
   ParticipantTile,
   RoomAudioRenderer,
+  isTrackReference,
   useCreateLayoutContext,
+  useLocalParticipant,
+  useMediaDevices,
   usePinnedTracks,
   useTracks,
   type TrackReferenceOrPlaceholder,
@@ -69,8 +72,67 @@ function savedLayout(): Layout {
 const sameTrack = (a?: TrackReferenceOrPlaceholder, b?: TrackReferenceOrPlaceholder) =>
   !!a && !!b && a.participant.identity === b.participant.identity && a.source === b.source;
 
+// How long this call has been on (since this device joined): "4:05", "1:02:30".
+function CallTimer() {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const id = window.setInterval(() => setSeconds(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const sec = String(seconds % 60).padStart(2, "0");
+  return (
+    <span className="vc-timer" aria-label="Call length">
+      {h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`}
+    </span>
+  );
+}
+
+// Phones and tablets: one tap between the front and back camera (e.g. to film
+// a skater on the ice). Shown only with a camera on and two cameras to pick.
+function FlipCamera() {
+  const { localParticipant, isCameraEnabled } = useLocalParticipant();
+  const cameras = useMediaDevices({ kind: "videoinput" });
+  const [touch] = useState(() => typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches);
+  const [facing, setFacing] = useState<"user" | "environment">("user");
+  const [busy, setBusy] = useState(false);
+  if (!touch || !isCameraEnabled || cameras.length < 2) return null;
+
+  async function flip() {
+    if (busy) return;
+    const next = facing === "user" ? "environment" : "user";
+    const track = localParticipant.getTrackPublication(Track.Source.Camera)?.track as LocalVideoTrack | undefined;
+    if (!track) return;
+    setBusy(true);
+    try {
+      await track.restartTrack({ facingMode: next });
+      setFacing(next);
+    } catch {
+      showWarning("Billio couldn't switch cameras on this device.", "Camera didn't switch");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <button type="button" className="vc-btn" onClick={flip} disabled={busy} aria-label="Flip camera">
+      <FaSyncAlt />
+      <span className="vc-btn-label">Flip</span>
+    </button>
+  );
+}
+
 function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isCoach" | "top" | "banner" | "side">) {
-  const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }], { onlySubscribed: false });
+  const tracks = useTracks(
+    [
+      { source: Track.Source.Camera, withPlaceholder: true },
+      { source: Track.Source.ScreenShare, withPlaceholder: false },
+    ],
+    { onlySubscribed: false },
+  );
+  const cameras = tracks.filter((track) => track.source === Track.Source.Camera);
   const layout = useCreateLayoutContext();
   const showChat = layout.widget.state?.showChat ?? false;
   // The expand button on a video enlarges it, with everyone else in a strip;
@@ -78,10 +140,30 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
   const focused = usePinnedTracks(layout)?.[0];
   const others = focused ? tracks.filter((track) => !sameTrack(track, focused)) : tracks;
 
+  // Someone else shares their screen: it fills the view (like Zoom) until
+  // they stop. Your own share isn't enlarged for you (it would mirror itself).
+  const shares = tracks
+    .filter(isTrackReference)
+    .filter((track) => track.publication.source === Track.Source.ScreenShare && track.publication.isSubscribed);
+  const shareKey = shares.map((track) => track.publication.trackSid).join(",");
+  const pinnedShare = useRef<string | null>(null);
+  useEffect(() => {
+    const first = shares[0];
+    if (first && pinnedShare.current === null) {
+      layout.pin.dispatch?.({ msg: "set_pin", trackReference: first });
+      pinnedShare.current = first.publication.trackSid;
+    } else if (pinnedShare.current && !shares.some((track) => track.publication.trackSid === pinnedShare.current)) {
+      layout.pin.dispatch?.({ msg: "clear_pin" });
+      pinnedShare.current = null;
+    }
+    // shareKey stands for `shares` (a new array every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shareKey]);
+
   const [preferred, setPreferred] = useState<Layout>(savedLayout);
-  const remote = tracks.find((track) => !track.participant.isLocal);
-  const local = tracks.find((track) => track.participant.isLocal);
-  const oneToOne = tracks.length === 2 && !!remote && !!local;
+  const remote = cameras.find((track) => !track.participant.isLocal);
+  const local = cameras.find((track) => track.participant.isLocal);
+  const oneToOne = tracks.length === 2 && cameras.length === 2 && !!remote && !!local;
   const speaker = !focused && oneToOne && preferred === "speaker";
 
   function switchLayout() {
@@ -101,8 +183,10 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           <div className="vc-title">
             <img src="/logo-white.png" alt="" className="vc-logo" />
             <span>{title}</span>
+            <CallTimer />
           </div>
           <div className="vc-top-tools">
+            <FlipCamera />
             {oneToOne && !focused && (
               <button type="button" className="vc-btn" onClick={switchLayout} aria-label={speaker ? "Grid view" : "Speaker view"}>
                 {speaker ? <FaThLarge /> : <FaUser />}
@@ -138,7 +222,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
         </div>
         <ControlBar
           variation="minimal"
-          controls={{ microphone: true, camera: true, chat: true, screenShare: false, settings: false, leave: !isCoach }}
+          controls={{ microphone: true, camera: true, chat: true, screenShare: true, settings: false, leave: !isCoach }}
         />
       </div>
     </LayoutContextProvider>

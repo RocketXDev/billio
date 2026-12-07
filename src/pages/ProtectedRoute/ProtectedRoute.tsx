@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
-import { supabase } from "../../lib/supabaseClient";
+import { getSessionAllowOffline } from "../../lib/offline";
 
 type ProtectedRouteProps = {
     children: React.ReactNode
@@ -12,9 +12,10 @@ function ProtectedRoute({children }: ProtectedRouteProps) {
 
     useEffect(() => {
         async function checkSession() {
-            const { data } = await supabase.auth.getSession();
+            // Offline, an expired sign-in still counts (lib/offline.ts).
+            const session = await getSessionAllowOffline();
 
-            setIsLoggedIn(!!data.session);
+            setIsLoggedIn(!!session);
             setLoading(false);
         }
 

@@ -1,23 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../lib/supabaseClient";
+import { getSessionAllowOffline } from "../lib/offline";
+
+// "No rows" from .single() means there's no profile/coach yet; anything else
+// (a dropped connection) is thrown, so the last known identity stays on
+// screen and is retried, instead of looking like being signed out.
+const NO_ROWS = "PGRST116";
 
 async function fetchCoachIdentity() {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const user = sessionData.session?.user;
+  const session = await getSessionAllowOffline();
+  const user = session?.user;
   if (!user) return null;
 
-  const { data: profileData } = await supabase
+  const { data: profileData, error: profileError } = await supabase
     .from("profiles")
     .select("id, full_name")
     .eq("user_id", user.id)
     .single();
+  if (profileError && profileError.code !== NO_ROWS) throw profileError;
   if (!profileData) return null;
 
-  const { data: coachData } = await supabase
+  const { data: coachData, error: coachError } = await supabase
     .from("coaches")
     .select("id, plan")
     .eq("profile_id", profileData.id)
     .single();
+  if (coachError && coachError.code !== NO_ROWS) throw coachError;
   if (!coachData) return null;
 
   return {

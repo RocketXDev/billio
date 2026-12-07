@@ -102,6 +102,74 @@ test("Invoices opened right after the Dashboard still offers Combine for sibling
   assert.equal(fake.requests("POST", "fn:send-single-invoice").length, 0, "did not send a lone invoice");
 });
 
+// ── Offline (saved data on the device) ──────────────────────────────────────
+
+// The saved copy is written at most every 2 s, timed by the clock: the
+// test browser's clock is frozen, so these tests let it run.
+const runClock = (page: Page) => page.context().clock.setSystemTime(new Date("2026-10-14T10:00:00-06:00"));
+
+test("Offline: the last loaded lessons still show after a restart with no connection and an expired sign-in", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await runClock(page);
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*5\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Mia Chen" }).first().waitFor();
+  await page.waitForTimeout(2500); // the saved copy is written every 2 s
+
+  // Lose the connection to Billio's server, let the sign-in token expire, restart.
+  await page.route(/supabase\.e2e\.invalid/, (route) => route.abort("internetdisconnected"));
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))!;
+    const session = JSON.parse(localStorage.getItem(key)!);
+    session.expires_at = Math.floor(Date.now() / 1000) - 3600;
+    localStorage.setItem(key, JSON.stringify(session));
+  });
+  await page.reload();
+
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*5\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Mia Chen" }).first().waitFor();
+  assert.doesNotMatch(page.url(), /\/login/, "still signed in");
+});
+
+test("Offline: the notice shows while the device is offline", async () => {
+  app = await openApp(seedWorld(), "/lessons");
+  const { page } = app;
+  await page.locator(".lessons-add-btn").first().waitFor();
+  assert.equal(await page.getByText("showing your last update").count(), 0);
+  await page.context().setOffline(true);
+  await page.getByText("showing your last update").waitFor();
+  await page.context().setOffline(false);
+  await page.getByText("showing your last update").waitFor({ state: "detached" });
+});
+
+test("Offline: the saved copy is deleted on sign-out", async () => {
+  app = await openApp(seedWorld(), "/lessons");
+  const { page } = app;
+  await runClock(page);
+  await page.locator(".lessons-add-btn").first().waitFor();
+  await page.waitForTimeout(2500);
+  const saved = () => page.evaluate(() => new Promise<boolean>((resolve) => {
+    const open = indexedDB.open("keyval-store");
+    open.onsuccess = () => {
+      const req = open.result.transaction("keyval").objectStore("keyval").get("billio-offline-cache");
+      req.onsuccess = () => resolve(!!req.result);
+      req.onerror = () => resolve(false);
+    };
+    open.onerror = () => resolve(false);
+  }));
+  assert.equal(await saved(), true, "saved while signed in");
+  await page.evaluate(async () => {
+    const mod = await import("/src/lib/supabaseClient.ts");
+    await mod.supabase.auth.signOut();
+  });
+  const start = Date.now();
+  while (await saved()) {
+    if (Date.now() - start > 8000) assert.fail("timed out: deleted after sign-out");
+    await new Promise((r) => setTimeout(r, 100));
+  }
+});
+
 // ── Scheduled video lessons ─────────────────────────────────────────────────
 
 function videoRoomFake(fake: ReturnType<typeof seedWorld>) {

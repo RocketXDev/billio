@@ -431,3 +431,135 @@
   min-height: 48px;
   font-size: 16px;
 }
+
+/* ── Reactions and raised hands (CallSignals.tsx) ── */
+.vc-btn-on { background: rgba(67, 56, 255, 0.35); }
+
+.vc-react-wrap { position: relative; }
+
+.vc-react-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 16px;
+  background: var(--vc-panel);
+  border: 1px solid var(--vc-line);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.vc-react-emojis { display: flex; gap: 4px; }
+
+.vc-scope .vc-react-emoji {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vc-scope .vc-react-emoji:hover,
+.vc-scope .vc-react-hand:hover { background: rgba(255, 255, 255, 0.1); }
+
+.vc-scope .vc-react-hand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vc-hands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--vc-line);
+  background: rgba(245, 158, 11, 0.12);
+}
+
+.vc-hand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vc-scope .vc-hand button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 11px;
+  color: var(--vc-muted);
+  cursor: pointer;
+}
+
+.vc-reactions {
+  position: absolute;
+  left: 16px;
+  bottom: 12px;
+  z-index: 20;
+  width: 120px;
+  height: 60%;
+  pointer-events: none;
+}
+
+.vc-reaction {
+  position: absolute;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: vcFloat 3.5s ease-out forwards;
+}
+
+.vc-reaction-emoji { font-size: 36px; line-height: 1; }
+
+.vc-reaction-name {
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+@keyframes vcFloat {
+  0% { transform: translateY(0) scale(0.6); opacity: 0; }
+  12% { transform: translateY(-10%) scale(1); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateY(-420%); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vc-reaction { animation: vcFade 3.5s linear forwards; }
+  @keyframes vcFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+}
+
+@media (max-width: 600px) {
+  .vc-react-menu {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 60px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+  }
+}

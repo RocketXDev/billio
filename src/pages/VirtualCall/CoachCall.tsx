@@ -5,6 +5,7 @@ import { DisconnectReason, Track } from "livekit-client";
 import { useParticipants } from "@livekit/components-react";
 import { FaMicrophoneSlash, FaTimes, FaUserMinus, FaUsers } from "react-icons/fa";
 import VirtualCall from "../../components/VirtualCall/VirtualCall";
+import { useCallSignals } from "../../components/VirtualCall/callSignalsContext";
 import { haptic } from "../../lib/native";
 import { confirmDialog, showError, showWarning } from "../../lib/notify";
 import { supabase } from "../../lib/supabaseClient";
@@ -145,6 +146,7 @@ function LobbyBanner({ waiting, onAnswer }: { waiting: CallParticipant[]; onAnsw
 // Inside the call: LiveKit knows who's connected and their microphones.
 function PeoplePanel({ rows, onClose }: { rows: CallParticipant[]; onClose: () => void }) {
   const participants = useParticipants();
+  const hands = useCallSignals()?.hands;
   const remote = participants.filter((p) => !p.isLocal);
 
   async function mute(row: CallParticipant | undefined, trackSid: string | undefined) {
@@ -189,7 +191,7 @@ function PeoplePanel({ rows, onClose }: { rows: CallParticipant[]; onClose: () =
         return (
           <div key={p.identity} className="vc-person">
             <span className="vc-person-name">
-              <strong>{name}</strong>
+              <strong>{hands?.has(p.identity) && <span aria-label="Hand raised">✋ </span>}{name}</strong>
               <small>{micOn ? "Microphone on" : "Muted"}</small>
             </span>
             <span className="vc-person-actions">

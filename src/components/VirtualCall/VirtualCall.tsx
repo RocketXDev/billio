@@ -24,6 +24,7 @@ import {
   type TrackReferenceOrPlaceholder,
 } from "@livekit/components-react";
 import { showWarning } from "../../lib/notify";
+import { CallSignalsProvider, HandsBar, ReactionsButton, ReactionsOverlay } from "./CallSignals";
 
 // The video call screen for virtual lessons, shared by the coach
 // (pages/VirtualCall/CoachCall) and students (pages/VirtualCall/JoinCall).
@@ -178,6 +179,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
 
   return (
     <LayoutContextProvider value={layout}>
+      <CallSignalsProvider>
       <div className="vc-layout">
         <header className="vc-top">
           <div className="vc-title">
@@ -186,6 +188,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
             <CallTimer />
           </div>
           <div className="vc-top-tools">
+            <ReactionsButton />
             <FlipCamera />
             {oneToOne && !focused && (
               <button type="button" className="vc-btn" onClick={switchLayout} aria-label={speaker ? "Grid view" : "Speaker view"}>
@@ -197,7 +200,9 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           </div>
         </header>
         {banner}
+        <HandsBar />
         <div className="vc-main">
+          <ReactionsOverlay />
           <div className="vc-grid">
             {speaker && remote && local ? (
               <div className="vc-speaker">
@@ -225,6 +230,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           controls={{ microphone: true, camera: true, chat: true, screenShare: true, settings: false, leave: !isCoach }}
         />
       </div>
+      </CallSignalsProvider>
     </LayoutContextProvider>
   );
 }

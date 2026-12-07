@@ -2006,6 +2006,36 @@ test("Coach call: the expand button enlarges a video and goes back to the grid",
   await page.locator(".lk-grid-layout").waitFor();
 });
 
+test("Coach call: reactions float up and a raised hand shows until lowered", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) =>
+    body.action === "start"
+      ? {
+          url: "wss://livekit.e2e.invalid", token: "e2e", callId: "call-1", limit: "time", secondsLeft: 3600,
+          room: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "live", created_at: "2026-10-01T00:00:00Z" },
+          hours: { includedSeconds: 108000, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 108000 },
+        }
+      : { ok: true };
+  app = await openApp(fake, "/more");
+  const { page } = app;
+  await page.context().routeWebSocket(/livekit\.e2e\.invalid/, () => {});
+  await page.context().route(/livekit\.e2e\.invalid/, () => new Promise(() => {}));
+  await page.goto(page.url().replace(/\/more$/, "/virtual-lessons/call/room-p"));
+
+  await page.getByRole("button", { name: "Reactions" }).click();
+  await page.getByRole("menuitem", { name: "React 👏" }).click();
+  await page.locator(".vc-reaction", { hasText: "👏" }).waitFor();
+  assert.match(await page.locator(".vc-reaction").first().innerText(), /You/);
+
+  await page.getByRole("menuitem", { name: "Raise hand" }).click();
+  await page.locator(".vc-hands", { hasText: "You" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Reactions" }).getAttribute("aria-expanded"), "false", "menu closes");
+  await page.getByRole("button", { name: "Lower your hand" }).click();
+  await page.locator(".vc-hands").waitFor({ state: "detached" });
+  await page.locator(".vc-reaction").waitFor({ state: "detached", timeout: 6000 });
+  assert.equal(await popup(page).count(), 0, "no error popup without a connection");
+});
+
 test("Coach call: a call timer shows, and Flip camera stays hidden on a computer", async () => {
   const fake = seedWorld();
   fake.functionResponses["virtual-room"] = (body: any) =>

@@ -19,6 +19,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import ContactPickButton, { type ContactFill } from "../../components/ContactPickButton/ContactPickButton";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { showError, showWarning } from "../../lib/notify";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
@@ -765,6 +766,20 @@ function Students() {
     return `${start.toLocaleDateString("en-US", { month: "short", day: "numeric" })} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric" })}`;
   }
 
+  // "From contacts" (iPhone app, Android Chrome): fill what the contact has,
+  // leave the rest as typed. SMS consent is never ticked for the coach.
+  function fillStudentFromContact(contact: ContactFill) {
+    if (contact.name) setStudentName(contact.name);
+    if (contact.phone) setPhoneNumber(formatUSPhoneInput(contact.phone));
+    if (contact.email) setEmail(contact.email);
+  }
+
+  function fillParentFromContact(contact: ContactFill) {
+    if (contact.name) setParentName(contact.name);
+    if (contact.phone) setParentPhone(formatUSPhoneInput(contact.phone));
+    if (contact.email) setParentEmail(contact.email);
+  }
+
   function formatUSPhoneInput(value: string) {
     const digits = value.replace(/\D/g, "").slice(0, 10);
 
@@ -1319,6 +1334,7 @@ function Students() {
             </div>
 
             <form onSubmit={handleCreateStudent} autoComplete="off" className="students-add-form">
+                <ContactPickButton label="Student from contacts" onPick={fillStudentFromContact} />
                 <div className="input-block">
                     <label htmlFor="studentName">Student Name (Required)</label>
 
@@ -1381,6 +1397,7 @@ function Students() {
                     </label>
                 </div>
 
+                <ContactPickButton label="Parent from contacts" onPick={fillParentFromContact} />
                 <div className="input-block">
                     <label htmlFor="parentName">Parent Name</label>
 
@@ -1678,6 +1695,7 @@ function Students() {
             </div>
 
             <form onSubmit={handleUpdateStudent} className="students-add-form">
+                <ContactPickButton label="Student from contacts" onPick={fillStudentFromContact} />
                 <div className="input-block">
                 <label htmlFor="editStudentName">Student Name</label>
                 <input
@@ -1738,6 +1756,7 @@ function Students() {
                     </label>
                 </div>
 
+                <ContactPickButton label="Parent from contacts" onPick={fillParentFromContact} />
                 <div className="input-block">
                 <label htmlFor="editParentName">Parent Name</label>
                 <input

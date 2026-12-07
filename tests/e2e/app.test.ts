@@ -102,6 +102,41 @@ test("Invoices opened right after the Dashboard still offers Combine for sibling
   assert.equal(fake.requests("POST", "fn:send-single-invoice").length, 0, "did not send a lone invoice");
 });
 
+// ── Students: fill from phone contacts ──────────────────────────────────────
+
+test("Students: no 'from contacts' button where the browser can't read contacts", async () => {
+  app = await openApp(seedWorld(), "/students");
+  const { page } = app;
+  await page.locator(".students-add-btn:visible").first().click();
+  await page.locator("#studentName").waitFor();
+  assert.equal(await page.getByRole("button", { name: /from contacts/ }).count(), 0);
+});
+
+test("Students: on Android Chrome a parent's details fill in from contacts", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/students", { viewport: { width: 390, height: 844 } });
+  const { page } = app;
+  // Chrome's Contact Picker, as on Android: one contact, two numbers.
+  await page.addInitScript(() => {
+    (window as any).ContactsManager = function ContactsManager() {};
+    (navigator as any).contacts = {
+      select: async () => [{ name: ["Grace Chen"], tel: ["+1 (719) 555-0100", "719-555-0199"], email: ["grace@example.com"] }],
+    };
+  });
+  await page.reload();
+  await page.locator(".students-add-btn:visible").first().click();
+  await page.getByRole("button", { name: "Parent from contacts" }).click();
+  const chooser = page.getByRole("dialog", { name: "Choose details" });
+  await chooser.waitFor();
+  await chooser.getByLabel("719-555-0199").check();
+  await chooser.getByRole("button", { name: "Use these" }).click();
+  assert.equal(await page.locator("#parentName").inputValue(), "Grace Chen");
+  assert.equal(await page.locator("#parentPhone").inputValue(), "(719) 555-0199");
+  assert.equal(await page.locator("#parentEmail").inputValue(), "grace@example.com");
+  assert.equal(await page.locator("#studentName").inputValue(), "", "the student's fields are left alone");
+  assert.equal(await page.locator(".sms-consent-checkbox input").first().isChecked(), false, "SMS consent isn't ticked for the coach");
+});
+
 // ── Import lessons from a spreadsheet ───────────────────────────────────────
 
 async function openLessonImport(page: Page) {

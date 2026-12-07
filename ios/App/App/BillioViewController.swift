@@ -1,6 +1,7 @@
 import UIKit
 import WebKit
 import Capacitor
+import ContactsUI
 
 /// Pop-up diagnostics, printed only in development builds (visible with
 /// `xcrun devicectl device process launch --console`).
@@ -24,6 +25,8 @@ class BillioViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // "From contacts" on the student forms (src/lib/contactPicker.ts).
+        bridge?.registerPluginInstance(ContactPickerPlugin())
         guard let webView = webView else { return }
         let delegate = PopupUIDelegate(original: webView.uiDelegate, presenter: self)
         popupDelegate = delegate // WKWebView holds its uiDelegate weakly
@@ -158,5 +161,68 @@ final class PopupNavigationLogger: NSObject, WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         popupLog("web content process ended")
+    }
+}
+
+
+/// "From contacts" on the student forms: Apple's contact picker. The coach
+/// picks one contact and only that contact's name, phone numbers and emails
+/// come back. The picker runs outside the app, so iOS asks for no Contacts
+/// permission (no NSContactsUsageDescription needed).
+/// JS: registerPlugin("ContactPicker").pick() → { cancelled } or
+/// { cancelled: false, name, phones: [{ label, number }], emails: [{ label, address }] }.
+@objc(ContactPickerPlugin)
+public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDelegate {
+    public let identifier = "ContactPickerPlugin"
+    public let jsName = "ContactPicker"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "pick", returnType: CAPPluginReturnPromise)
+    ]
+    private var pendingCall: CAPPluginCall?
+
+    @objc func pick(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let presenter = self.bridge?.viewController else {
+                call.reject("The contact picker isn't available right now.")
+                return
+            }
+            // A picker already open: finish the old request first.
+            self.pendingCall?.resolve(["cancelled": true])
+            self.pendingCall = call
+            let picker = CNContactPickerViewController()
+            picker.delegate = self
+            picker.displayedPropertyKeys = [CNContactPhoneNumbersKey, CNContactEmailAddressesKey]
+            presenter.present(picker, animated: true)
+        }
+    }
+
+    public func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+        let name = [contact.givenName, contact.familyName]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        let phones = contact.phoneNumbers.map { labeled -> [String: String] in
+            ["label": Self.label(labeled.label), "number": labeled.value.stringValue]
+        }
+        let emails = contact.emailAddresses.map { labeled -> [String: String] in
+            ["label": Self.label(labeled.label), "address": String(labeled.value)]
+        }
+        pendingCall?.resolve([
+            "cancelled": false,
+            "name": name.isEmpty ? contact.organizationName : name,
+            "phones": phones,
+            "emails": emails,
+        ])
+        pendingCall = nil
+    }
+
+    public func contactPickerDidCancel(_ picker: CNContactPickerViewController) {
+        pendingCall?.resolve(["cancelled": true])
+        pendingCall = nil
+    }
+
+    private static func label(_ raw: String?) -> String {
+        guard let raw = raw, !raw.isEmpty else { return "" }
+        return CNLabeledValue<NSString>.localizedString(forLabel: raw)
     }
 }

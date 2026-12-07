@@ -39,6 +39,8 @@ export default function RecurringLessons() {
   const [formFrequency, setFormFrequency] = useState<"weekly"|"biweekly">("weekly");
   const [formDays, setFormDays] = useState<string[]>([]);
   const [formNotes, setFormNotes] = useState("");
+  // Dates the coach deleted one lesson of this series on (restorable below).
+  const [formSkipped, setFormSkipped] = useState<string[]>([]);
   const [isSaving, setIsSaving] = useState(false);
 
   // Calendar — same as Invoices.tsx
@@ -60,7 +62,7 @@ export default function RecurringLessons() {
       ? seriesOccurrences(
           { frequency: formFrequency, days_of_week: formDays, start_date: rangeStart, end_date: rangeEnd },
           editingSeries ? todayString() : undefined
-        ).length
+        ).filter((d) => !formSkipped.includes(d)).length
       : 0;
 
   const { data: coachRatesData } = useQuery({
@@ -153,6 +155,7 @@ export default function RecurringLessons() {
     setFormFrequency("weekly");
     setFormDays([]);
     setFormNotes("");
+    setFormSkipped([]);
     // Default range: today → 1 months
     const today = new Date();
     const firstOfMonth = new Date(today.getFullYear(), today.getMonth(), 1).toLocaleDateString("en-CA");
@@ -177,6 +180,7 @@ export default function RecurringLessons() {
     setRangeStart(s.start_date);
     setRangeEnd(s.end_date || "");
     setFormNotes(s.notes || "");
+    setFormSkipped(Array.isArray(s.skipped_dates) ? s.skipped_dates : []);
     setCalendarMonth(new Date(s.start_date + "T00:00:00"));
     setShowDateRangePicker(false);
     setShowForm(true);
@@ -259,6 +263,9 @@ export default function RecurringLessons() {
         notes: formNotes || null,
         active: true,
         updated_at: new Date().toISOString(),
+        // Only once supabase/sql/recurring_skipped_dates.sql has added the
+        // column (the loaded series then has it).
+        ...(editingSeries && "skipped_dates" in editingSeries ? { skipped_dates: formSkipped } : {}),
       };
 
       let seriesId = editingSeries?.id as string | undefined;
@@ -277,7 +284,7 @@ export default function RecurringLessons() {
       const { error: lessonsError, changedIds } = await writeSeriesLessons({
         coachId,
         seriesId: seriesId!,
-        series: seriesPayload,
+        series: { ...seriesPayload, skipped_dates: formSkipped },
         before: editingSeries,
         from: editingSeries ? todayString() : rangeStart,
       });
@@ -551,6 +558,30 @@ export default function RecurringLessons() {
                   </div>
                 )}
               </div>
+
+              {/* Lessons deleted one at a time stay off; each can be restored. */}
+              {editingSeries && formSkipped.some((d) => d >= todayString()) && (
+                <div className="input-block">
+                  <label>Skipped dates</label>
+                  <div className="rl-skipped">
+                    {formSkipped.filter((d) => d >= todayString()).map((d) => (
+                      <span key={d} className="rl-skipped-chip">
+                        {new Date(`${d}T00:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                        <button
+                          type="button"
+                          aria-label={`Add back ${d}`}
+                          onClick={() => setFormSkipped((prev) => prev.filter((x) => x !== d))}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                  <p className="rl-skipped-note">
+                    {term.plural} you deleted on these days stay off when you update the series. Tap × to add one back.
+                  </p>
+                </div>
+              )}
 
               {/* Preview */}
               {previewCount > 0 && (

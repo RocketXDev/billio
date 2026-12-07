@@ -19,6 +19,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { showError, showWarning } from "../../lib/notify";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
 import { usePlan } from "../../hooks/usePlan";
@@ -543,6 +544,8 @@ function Students() {
 
       // Same as the Lessons page: take the lesson off its invoices first
       // (previously skipped here, leaving invoices with a stale total).
+      // Read before deleting, so a recurring lesson's series remembers it.
+      const seriesSlot = await seriesSlotOf(lessonId);
       const invoiceCleanupError = await cleanupInvoicesAfterLessonDelete(lessonId, coachId);
       if (invoiceCleanupError) showError("update the related invoice", invoiceCleanupError);
 
@@ -551,6 +554,11 @@ function Students() {
       .delete()
       .eq("id", lessonId)
       .eq("coach_id", coachId);
+
+      if (!error && coachId) {
+        await rememberSkippedDate(coachId, seriesSlot);
+        if (seriesSlot) queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
+      }
 
       if (error) {
         console.log("Delete student lesson error:", error);

@@ -26,7 +26,7 @@ import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
 import ImportLessons from "./ImportLessons";
-import { seriesOccurrences, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
+import { rememberSkippedDate, seriesOccurrences, seriesSlotOf, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
 import { useNavigate } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
@@ -1030,6 +1030,9 @@ function Lessons() {
 
     try {
 
+      // Read before deleting: a recurring lesson's date is remembered on its
+      // series, so editing the series later doesn't bring it back.
+      const seriesSlot = await seriesSlotOf(lessonId);
       const invoiceCleanupError = await cleanupInvoicesAfterLessonDelete(lessonId, coachId);
 
       if (invoiceCleanupError) showError("update the related invoice", invoiceCleanupError);
@@ -1045,6 +1048,9 @@ function Lessons() {
         showError("delete the lesson", error);
         return;
       }
+
+      await rememberSkippedDate(coachId, seriesSlot);
+      if (seriesSlot) queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
 
       setLessons((prev) => prev.filter((lesson) => lesson.id !== lessonId));
       syncToGoogle("lesson", [lessonId]);
@@ -2948,7 +2954,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   {seriesDays.length > 0 && seriesEndDate && (
                     <div className="rl-preview">
                       <FaRedoAlt style={{ fontSize: 12, marginRight: 8, flexShrink: 0 }} />
-                      <span>Will regenerate <strong>{seriesOccurrences({ frequency: seriesFrequency, days_of_week: seriesDays, start_date: seriesData?.start_date || todayString(), end_date: seriesEndDate }, todayString()).length} future {term.lowerPlural}</strong> (unbilled only).</span>
+                      <span>Will regenerate <strong>{seriesOccurrences({ frequency: seriesFrequency, days_of_week: seriesDays, start_date: seriesData?.start_date || todayString(), end_date: seriesEndDate }, todayString()).filter((d) => !(seriesData?.skipped_dates || []).includes(d)).length} future {term.lowerPlural}</strong> (unbilled only).</span>
                     </div>
                   )}
                 </>

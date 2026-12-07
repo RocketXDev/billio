@@ -10,6 +10,7 @@ import {
   FaTimes,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { findOrCreateStudentId } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
@@ -462,6 +463,8 @@ export default function AiAssistant() {
 
     // Take the lesson off this coach's invoices (re-total, or delete an
     // invoice left empty) before deleting it — shared with the Lessons page.
+    // Read before deleting, so a recurring lesson's series remembers it.
+    const seriesSlot = await seriesSlotOf(lessonId);
     const invoiceError = await cleanupInvoicesAfterLessonDelete(lessonId, coachId);
     if (invoiceError) {
       throw new Error((invoiceError as { message?: string }).message || "Could not update the invoice.");
@@ -469,6 +472,8 @@ export default function AiAssistant() {
 
     const { error } = await supabase.from("lessons").delete().eq("id", lessonId).eq("coach_id", coachId);
     if (error) throw new Error(error.message);
+    await rememberSkippedDate(coachId, seriesSlot);
+    if (seriesSlot) queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
 
     queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
     queryClient.invalidateQueries({ queryKey: ["invoices", coachId] });

@@ -36,6 +36,9 @@ export type SeriesDetails = SeriesShape & {
   duration_minutes: number;
   hourly_rate?: number | null;
   notes?: string | null;
+  // Dates the coach deleted one lesson of the series on: never re-added.
+  // Missing before supabase/sql/recurring_skipped_dates.sql has run.
+  skipped_dates?: string[] | null;
 };
 
 type SeriesLessonRow = {
@@ -176,13 +179,15 @@ export async function writeSeriesLessons(options: {
     changedIds.push(...replaceIds);
   }
 
-  // A slot the coach kept (moved, invoiced, already happened) isn't refilled.
-  const taken = new Set(
-    rows
+  // A slot the coach kept (moved, invoiced, already happened) or deleted on
+  // its own (a holiday) isn't refilled.
+  const taken = new Set([
+    ...(rows
       .filter((row) => !replaceIds.has(row.id))
       .map((row) => row.recurring_occurrence_date || row.lesson_date)
-      .filter(Boolean) as string[]
-  );
+      .filter(Boolean) as string[]),
+    ...(series.skipped_dates ?? []),
+  ]);
   const dates = seriesOccurrences(series, from).filter((date) => !taken.has(date));
   if (dates.length === 0) return { error: null, changedIds };
 
@@ -223,6 +228,54 @@ export async function stopSeries(coachId: string, seriesId: string): Promise<Ser
   const { error } = await supabase.from("lessons").delete().in("id", ids).eq("coach_id", coachId);
   if (!error) changedIds.push(...ids);
   return { error, changedIds };
+}
+
+// ── Skipped dates ──────────────────────────────────────────────────────────
+// Deleting one lesson of a series remembers its date on the series, so an
+// edit of the whole series later doesn't put it back. Every place that
+// deletes a single lesson calls seriesSlotOf BEFORE deleting (the row is gone
+// afterwards) and rememberSkippedDate after the delete succeeded.
+
+export type SeriesSlot = { seriesId: string; date: string };
+
+/** The series and original date of a lesson, or null if it isn't recurring. */
+export async function seriesSlotOf(lessonId: string): Promise<SeriesSlot | null> {
+  const { data } = await supabase
+    .from("lessons")
+    .select("recurring_series_id, recurring_occurrence_date, lesson_date")
+    .eq("id", lessonId)
+    .maybeSingle();
+  const row = data as { recurring_series_id: string | null; recurring_occurrence_date: string | null; lesson_date: string | null } | null;
+  const date = row?.recurring_occurrence_date || row?.lesson_date;
+  return row?.recurring_series_id && date ? { seriesId: row.recurring_series_id, date } : null;
+}
+
+/**
+ * Adds the date to the series' skipped dates. Never throws or shows an error:
+ * the lesson is already deleted, and before the SQL has run (no
+ * skipped_dates column) this quietly does nothing, exactly as before.
+ */
+export async function rememberSkippedDate(coachId: string, slot: SeriesSlot | null) {
+  if (!slot) return;
+  try {
+    const { data, error } = await supabase
+      .from("recurring_lessons")
+      .select("skipped_dates")
+      .eq("id", slot.seriesId)
+      .eq("coach_id", coachId)
+      .maybeSingle();
+    if (error || !data) return;
+    const skipped = ((data as { skipped_dates: string[] | null }).skipped_dates ?? []);
+    if (skipped.includes(slot.date)) return;
+    const { error: updateError } = await supabase
+      .from("recurring_lessons")
+      .update({ skipped_dates: [...skipped, slot.date].sort() })
+      .eq("id", slot.seriesId)
+      .eq("coach_id", coachId);
+    if (updateError) console.log("Skipped date not saved:", updateError);
+  } catch (err) {
+    console.log("Skipped date not saved:", err);
+  }
 }
 
 // Fire-and-forget push to Google Calendar (no-op if not connected). Never

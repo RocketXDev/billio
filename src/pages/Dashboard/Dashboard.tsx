@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
 import { forgetAppStoreUser } from "../../lib/appStoreBilling";
 import { showError, showWarning } from "../../lib/notify";
@@ -1054,6 +1055,8 @@ function Dashboard() {
 
     try {
 
+      // Read before deleting, so a recurring lesson's series remembers it.
+      const seriesSlot = await seriesSlotOf(lessonId);
       const invoiceCleanupError = await cleanupInvoicesAfterLessonDelete(lessonId, coachId);
 
       if (invoiceCleanupError) showError("update the related invoice", invoiceCleanupError);
@@ -1069,6 +1072,9 @@ function Dashboard() {
         showError("delete the lesson", error);
         return;
       }
+
+      await rememberSkippedDate(coachId, seriesSlot);
+      if (seriesSlot) queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
 
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
       queryClient.invalidateQueries({ queryKey: ["invoices", coachId] });

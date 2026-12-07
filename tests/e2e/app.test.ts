@@ -305,7 +305,7 @@ function seedLiamSeries(fake: ReturnType<typeof seedWorld>) {
   fake.db.recurring_lessons = [{
     id: "series-liam", coach_id: "coach-1", student_id: "student-2", title: "Piano", start_time: "15:00:00",
     duration_minutes: 60, hourly_rate: 60, frequency: "weekly", days_of_week: ["thursday"],
-    start_date: "2026-10-01", end_date: "2026-10-29", notes: null, active: true,
+    start_date: "2026-10-01", end_date: "2026-10-29", notes: null, active: true, skipped_dates: [],
   }];
   const row = (date: string, extra: Record<string, unknown> = {}) => ({
     id: `sl-${date}`, coach_id: "coach-1", student_id: "student-2", lesson_date: date, start_time: "15:00:00",
@@ -389,6 +389,69 @@ test("Editing a series in Recurring Lessons keeps moved and invoiced lessons", a
   assert.equal(on("2026-10-22")[0].billing_status, "billed");
   assert.equal(on("2026-10-29")[0].id, "sl-moved");
   assert.equal(on("2026-10-01")[0].duration_minutes, 60, "past lessons untouched");
+});
+
+test("A lesson deleted from a series stays deleted when the whole series is edited", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  // Delete just Oct 15 (a holiday).
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.locator(".delete-lesson-btn", { hasText: /Delete Lesson/i }).click();
+  await waitFor(() => !seriesRows(fake).some((l) => l.lesson_date === "2026-10-15"), "Oct 15 deleted");
+  await waitFor(() => (fake.rows("recurring_lessons")[0].skipped_dates || []).includes("2026-10-15"), "date remembered");
+
+  // Now change the whole series from another of its lessons.
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*30\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.getByRole("button", { name: "Entire series" }).click();
+  await page.locator("#editDurationMinutes").fill("45");
+  await page.getByRole("button", { name: "Update Series" }).click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].duration_minutes === 45, "series updated");
+  await page.waitForTimeout(400);
+  assert.equal(seriesRows(fake).filter((l) => (l.recurring_occurrence_date || l.lesson_date) === "2026-10-15").length, 0,
+    "the deleted lesson isn't brought back");
+});
+
+test("Recurring Lessons lists skipped dates, and one can be added back", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  fake.db.recurring_lessons[0].skipped_dates = ["2026-10-08", "2026-10-15"];
+  fake.db.lessons = fake.db.lessons.filter((l: any) => l.id !== "sl-2026-10-15");
+  app = await openApp(fake, "/recurring-lessons");
+  const { page } = app;
+  await page.locator(".rl-card", { hasText: "Liam Chen" }).locator(".rl-edit-btn").click();
+  const chips = page.locator(".rl-skipped-chip");
+  await chips.first().waitFor();
+  assert.deepEqual(await chips.allInnerTexts(), ["Thu, Oct 15\n×"], "only upcoming skipped dates are listed");
+  await page.getByRole("button", { name: "Add back 2026-10-15" }).click();
+  await page.locator(".invoices-save-btn").click();
+  await waitFor(() => seriesRows(fake).some((l) => l.lesson_date === "2026-10-15"), "Oct 15 added back");
+  assert.deepEqual(fake.rows("recurring_lessons")[0].skipped_dates, ["2026-10-08"], "the past skip is kept");
+});
+
+test("Deleting a series lesson still works before the skipped-dates SQL has run", async () => {
+  const fake = seedWorld();
+  seedLiamSeries(fake);
+  delete fake.db.recurring_lessons[0].skipped_dates;
+  fake.missingColumns.add("recurring_lessons.skipped_dates");
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  await page.locator(".delete-lesson-btn", { hasText: /Delete Lesson/i }).click();
+  await waitFor(() => !seriesRows(fake).some((l) => l.lesson_date === "2026-10-15"), "Oct 15 deleted");
+  await page.waitForTimeout(400);
+  assert.equal(await popup(page).count(), 0, "no error popup");
+
+  await app.goto("/recurring-lessons");
+  await page.locator(".rl-card", { hasText: "Liam Chen" }).locator(".rl-edit-btn").click();
+  await page.getByPlaceholder("60", { exact: true }).fill("30");
+  await page.locator(".invoices-save-btn").click();
+  await waitFor(() => fake.rows("recurring_lessons")[0].duration_minutes === 30, "series still saves");
+  assert.equal(await popup(page).count(), 0, "no error popup");
 });
 
 test("Deleting a series on the Lessons page removes it from Recurring Lessons", async () => {

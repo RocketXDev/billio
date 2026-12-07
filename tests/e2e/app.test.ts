@@ -238,6 +238,16 @@ test("After a scheduled video lesson's call there's no 'add to history' prompt",
 
 // ── Students: fill from phone contacts ──────────────────────────────────────
 
+test("Students: a pasted +1 phone number keeps all ten digits", async () => {
+  app = await openApp(seedWorld(), "/students");
+  const { page } = app;
+  await page.locator(".students-add-btn:visible").first().click();
+  await page.locator("#studentPhone").fill("+1 (719) 555-0100");
+  assert.equal(await page.locator("#studentPhone").inputValue(), "(719) 555-0100");
+  await page.locator("#parentPhone").fill("17195550199");
+  assert.equal(await page.locator("#parentPhone").inputValue(), "(719) 555-0199");
+});
+
 test("Students: no 'from contacts' button where the browser can't read contacts", async () => {
   app = await openApp(seedWorld(), "/students");
   const { page } = app;

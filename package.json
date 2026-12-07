@@ -32,6 +32,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@livekit/components-react": "^2.9.25",
     "@livekit/components-styles": "^1.2.0",
+    "@livekit/track-processors": "0.8.3",
     "@revenuecat/purchases-capacitor": "^14.1.0",
     "@stripe/connect-js": "^3.5.0",
     "@stripe/react-connect-js": "^3.5.0",
@@ -51,6 +52,7 @@
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
     "@eslint/js": "^10.0.1",
+    "@types/dom-mediacapture-transform": "0.1.12",
     "@types/node": "^26.6.5",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",

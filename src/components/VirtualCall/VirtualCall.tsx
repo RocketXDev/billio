@@ -25,6 +25,7 @@ import {
 } from "@livekit/components-react";
 import { showWarning } from "../../lib/notify";
 import { CallSignalsProvider, HandsBar, ReactionsButton, ReactionsOverlay } from "./CallSignals";
+import BlurToggle from "./BlurToggle";
 
 // The video call screen for virtual lessons, shared by the coach
 // (pages/VirtualCall/CoachCall) and students (pages/VirtualCall/JoinCall).
@@ -189,6 +190,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           </div>
           <div className="vc-top-tools">
             <ReactionsButton />
+            <BlurToggle />
             <FlipCamera />
             {oneToOne && !focused && (
               <button type="button" className="vc-btn" onClick={switchLayout} aria-label={speaker ? "Grid view" : "Speaker view"}>

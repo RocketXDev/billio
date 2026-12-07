@@ -65,20 +65,28 @@ export function CallSignalsProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const { send } = useDataChannel(TOPIC, (msg) => {
-    const message = decode(msg.payload);
-    const from = msg.from;
-    if (!message || !from) return;
-    if (message.kind === "reaction") {
-      float(message.emoji, nameOf(from));
-      return;
-    }
-    // Only the coach may change someone else's hand.
-    const target = message.identity && message.identity !== from.identity ? message.identity : from.identity;
-    if (target !== from.identity && !isCoachIdentity(from.identity)) return;
-    const name = target === from.identity ? nameOf(from) : nameOf(room.remoteParticipants.get(target) ?? (target === localParticipant.identity ? localParticipant : undefined));
-    setHand(target, name, message.raised);
-  });
+  // A stable handler: LiveKit rebuilds its message listener whenever this
+  // function changes, which could drop a message arriving in between.
+  const onMessage = useCallback(
+    (msg: { payload: Uint8Array; from?: Participant }) => {
+      const message = decode(msg.payload);
+      const from = msg.from;
+      if (!message || !from) return;
+      if (message.kind === "reaction") {
+        float(message.emoji, nameOf(from));
+        return;
+      }
+      // Only the coach may change someone else's hand.
+      const target = message.identity && message.identity !== from.identity ? message.identity : from.identity;
+      if (target !== from.identity && !isCoachIdentity(from.identity)) return;
+      const name = target === from.identity
+        ? nameOf(from)
+        : nameOf(room.remoteParticipants.get(target) ?? (target === localParticipant.identity ? localParticipant : undefined));
+      setHand(target, name, message.raised);
+    },
+    [float, setHand, room, localParticipant],
+  );
+  const { send } = useDataChannel(TOPIC, onMessage);
 
   const broadcast = useCallback(
     (message: Message) => {

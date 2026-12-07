@@ -102,6 +102,161 @@ test("Invoices opened right after the Dashboard still offers Combine for sibling
   assert.equal(fake.requests("POST", "fn:send-single-invoice").length, 0, "did not send a lone invoice");
 });
 
+// ── Import lessons from a spreadsheet ───────────────────────────────────────
+
+async function openLessonImport(page: Page) {
+  await openAddLessonForm(page);
+  await page.getByRole("button", { name: "Import from a spreadsheet" }).click();
+  await page.getByRole("dialog", { name: "Import lessons" }).waitFor();
+}
+
+test("Pasted Excel rows become lessons: names cleaned, students matched, new ones created", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openLessonImport(page);
+  await page.getByRole("button", { name: /paste rows/i }).click();
+  await page.locator("#liPaste").fill("Time\tName\n9:00\tLiam-foxtrot\n9:45\tAva (waltz)\n3:30\tEllie Rose - tango\n\tNo time here");
+  await page.getByRole("button", { name: "Read rows" }).click();
+
+  const rows = page.locator(".li-row");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 4);
+  // Liam → Liam Chen (only Liam), Ava → Ava Parker, Ellie Rose is new.
+  assert.match(await rows.nth(0).innerText(), /Liam Chen/);
+  assert.match(await rows.nth(1).innerText(), /Ava Parker/);
+  assert.match(await rows.nth(2).innerText(), /New student/);
+  assert.match(await rows.nth(3).innerText(), /Add a time/);
+  assert.equal(await rows.nth(0).locator('input[aria-label="Name"]').inputValue(), "Liam");
+
+  // 3:30 had no AM/PM: afternoon by default.
+  await page.getByText("Times like 3:00 without AM/PM are").waitFor();
+  assert.equal(await rows.nth(2).locator('input[type="time"]').inputValue(), "15:30");
+
+  const lessonsBefore = fake.rows("lessons").length;
+  await page.getByRole("button", { name: "Add 3 lessons" }).click();
+  await waitFor(() => fake.rows("lessons").length === lessonsBefore + 3, "three lessons added");
+  await page.getByRole("dialog", { name: "Import lessons" }).waitFor({ state: "detached" });
+
+  const added = fake.rows("lessons").slice(-3);
+  assert.deepEqual(added.map((l) => [l.student_id, l.lesson_date, String(l.start_time).slice(0, 5), l.duration_minutes, l.rate]), [
+    ["student-2", TODAY, "09:00", 60, 60],
+    ["student-1", TODAY, "09:45", 60, 60],
+    [added[2].student_id, TODAY, "15:30", 60, 60],
+  ]);
+  const ellie = fake.rows("students").find((s) => s.id === added[2].student_id);
+  assert.equal(ellie?.student_name, "Ellie Rose");
+  assert.ok(fake.rows("coach_students").some((l) => l.student_id === ellie?.id), "new student linked to the coach");
+});
+
+test("A CSV with dates, lengths and a lesson already in Billio", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openLessonImport(page);
+  const csv = "Student,Date,Start,End\nAva Parker,10/20/2026,3:00 PM,3:45 PM\nMia Chen,Oct 21,16:00,16:30\n";
+  await page.locator('input[type="file"]').setInputFiles({ name: "schedule.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  const rows = page.locator(".li-row");
+  await rows.nth(1).waitFor();
+  // Ava already has a 3:00 PM lesson on Oct 20 (seed): skipped by default.
+  await rows.nth(0).getByText("Already in Billio").waitFor();
+  assert.equal(await page.locator("#liDate").count(), 0, "every row has its own date");
+  const before = fake.rows("lessons").length;
+  await page.getByRole("button", { name: "Add 1 lesson" }).click();
+  await waitFor(() => fake.rows("lessons").length === before + 1, "one lesson added");
+  const mia = fake.rows("lessons").at(-1)!;
+  assert.deepEqual([mia.student_id, mia.lesson_date, String(mia.start_time).slice(0, 5), mia.duration_minutes, mia.rate], ["student-3", "2026-10-21", "16:00", 30, 30]);
+});
+
+test("A weekly grid (days across, times down) imports onto the right days", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openLessonImport(page);
+  const csv = [
+    ",Sunday,Monday,Tuesday,",
+    "5:30am,,Liam - QS,,",
+    "5:45,,Ava - Paso,Mia,",
+    "6:00,,Ava - Paso,,12",
+  ].join("\n");
+  await page.locator('input[type="file"]').setInputFiles({ name: "week.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  const rows = page.locator(".li-row");
+  await rows.nth(2).waitFor();
+  assert.equal(await rows.count(), 3);
+  await page.getByText(/Weekly schedule: Sun, Oct 18 – Tue, Oct 20/).waitFor();
+  assert.equal(await page.locator("#liDuration").count(), 0, "each lesson's length comes from the grid");
+  assert.equal(await page.getByText("Times like 3:00 without AM/PM are").count(), 0, "AM/PM follows 5:30am");
+
+  const before = fake.rows("lessons").length;
+  await page.getByRole("button", { name: "Add 3 lessons" }).click();
+  await waitFor(() => fake.rows("lessons").length === before + 3, "three lessons added");
+  const added = fake.rows("lessons").slice(-3).map((l) => [l.student_id, l.lesson_date, String(l.start_time).slice(0, 5), l.duration_minutes]);
+  assert.deepEqual(added, [
+    ["student-2", "2026-10-19", "05:30", 15],
+    ["student-1", "2026-10-19", "05:45", 30],
+    ["student-3", "2026-10-20", "05:45", 15],
+  ]);
+});
+
+test("Lesson import: a free coach can't go past 5 students, and nothing is added on a save error", async () => {
+  const fake = seedWorld();
+  fake.db.coaches[0].plan = "free";
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openLessonImport(page);
+  await page.getByRole("button", { name: /paste rows/i }).click();
+  await page.locator("#liPaste").fill("9:00 Ellie\n10:00 Ava");
+  await page.getByRole("button", { name: "Read rows" }).click();
+  const rows = page.locator(".li-row");
+  await rows.nth(1).waitFor();
+  assert.match(await rows.nth(0).innerText(), /Free plan: up to 5 students/);
+  assert.equal(await rows.nth(0).locator('input[type="checkbox"]').isDisabled(), true);
+
+  const before = fake.rows("lessons").length;
+  fake.failNext("POST", "lessons");
+  await page.getByRole("button", { name: "Add 1 lesson" }).click();
+  await popup(page).waitFor();
+  assert.match(await popup(page).innerText(), /Couldn't add the lessons/);
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  assert.equal(fake.rows("lessons").length, before);
+  await page.getByRole("dialog", { name: "Import lessons" }).waitFor();
+});
+
+// ── Google Calendar connect (OAuth state) ───────────────────────────────────
+
+const googleCalls = (fake: ReturnType<typeof seedWorld>, action: string) =>
+  fake.requests("POST", "fn:google-calendar").filter((r: any) => r.body?.action === action);
+
+test("Google Calendar ignores a sign-in link this tab didn't start", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["google-calendar"] = () => ({ connected: false });
+  app = await openApp(fake, "/google-calendar?code=someone-elses-code");
+  const { page } = app;
+  await page.getByText("That Google sign-in couldn't be confirmed. Please tap Connect again.").waitFor();
+  assert.equal(googleCalls(fake, "exchange-code").length, 0, "the stranger's code is never used");
+  assert.doesNotMatch(page.url(), /code=/);
+});
+
+test("Connecting Google Calendar still works end to end", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["google-calendar"] = (body: any) =>
+    body.action === "exchange-code" ? { calendars: [{ id: "primary", summary: "Anna" }] } : { connected: false };
+  app = await openApp(fake, "/google-calendar");
+  const { page } = app;
+  const origin = new URL(page.url()).origin;
+  let sentState = "";
+  // Stand in for Google: send the coach straight back with a code.
+  await page.context().route(/accounts\.google\.com/, (route) => {
+    sentState = new URL(route.request().url()).searchParams.get("state") || "";
+    return route.fulfill({ status: 302, headers: { location: `${origin}/google-calendar?code=good-code&state=${sentState}` } });
+  });
+  await page.getByRole("button", { name: "Connect Google Calendar" }).click();
+  await waitFor(() => googleCalls(fake, "exchange-code").length === 1, "code exchanged");
+  assert.match(sentState, /^[0-9a-f]{32}$/, "a random state is sent to Google");
+  assert.equal(googleCalls(fake, "exchange-code")[0].body.code, "good-code");
+  assert.equal(await page.getByText("couldn't be confirmed").count(), 0);
+});
+
 // ── Past invoices archive ───────────────────────────────────────────────────
 
 function seedPaidInvoices(fake: ReturnType<typeof seedWorld>) {

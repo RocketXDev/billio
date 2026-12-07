@@ -1617,3 +1617,186 @@
 
 /* LESSONS TUTORIAL */
 
+
+/* ── Import lessons from a spreadsheet (ImportLessons.tsx) ───────────────── */
+
+.li-open-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--primary-purple);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.li-sheet .input-block label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--main-text);
+}
+
+.li-sheet .input-block input,
+.li-paste-box {
+  width: 100%;
+  box-sizing: border-box;
+  height: 46px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--main-text);
+  font-size: 16px;
+}
+
+.li-paste-box {
+  height: 180px;
+  padding: 12px;
+  font-family: inherit;
+  resize: vertical;
+}
+
+.li-paste-btn,
+.li-link-btn {
+  border: none;
+  background: none;
+  padding: 6px 0;
+  color: var(--primary-purple);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.li-paste-btn { display: block; margin: 12px auto 0; }
+
+.li-paste-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+}
+
+.li-sheet > .save-lesson-btn { width: 100%; }
+.li-small-btn { width: auto; padding: 0 22px; margin: 0; }
+
+.li-source {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: var(--secondary-text);
+}
+
+.li-source span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.li-source .li-link-btn { flex: 0 0 auto; width: auto; margin: 0 0 0 auto; }
+
+.li-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.li-week {
+  margin: -4px 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.li-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  color: var(--main-text);
+  cursor: pointer;
+}
+
+.li-check input { width: 18px; height: 18px; accent-color: var(--primary-purple); }
+
+.li-ampm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--input-bg);
+  font-size: 14px;
+  color: var(--main-text);
+}
+
+.li-ampm .rl-chip-group { flex: 0 0 auto; }
+
+.li-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 46vh;
+  overflow-y: auto;
+  margin: 12px 0 18px;
+}
+
+.li-row {
+  display: grid;
+  grid-template-columns: 20px 136px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--card-bg);
+}
+
+.li-row-off { opacity: 0.55; }
+
+.li-row > input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--primary-purple); }
+
+.li-row input[type="time"],
+.li-name input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--main-text);
+  font-size: 15px;
+}
+
+.li-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+
+.li-meta {
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--secondary-text);
+}
+
+@media (max-width: 420px) {
+  .li-row { grid-template-columns: 20px 124px minmax(0, 1fr); gap: 8px; padding: 10px; }
+  .li-row input[type="time"] { padding: 0 6px; font-size: 14px; }
+}
+
+.li-status { font-weight: 600; color: var(--secondary-text); white-space: nowrap; }
+.li-status-new { color: var(--primary-purple); }
+.li-status-duplicate,
+.li-status-limit { color: #b45309; }
+.li-status-no_time,
+.li-status-no_name { color: #dc2626; }

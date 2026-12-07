@@ -17,6 +17,7 @@ import {
   FaLock,
   FaRedoAlt,
   FaHistory,
+  FaFileImport,
   FaBell,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
@@ -24,6 +25,7 @@ import { showError, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
+import ImportLessons from "./ImportLessons";
 import { seriesOccurrences, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
 import { useNavigate } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
@@ -80,6 +82,7 @@ function Lessons() {
 
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [showAddLesson, setShowAddLesson] = useState(false);
+  const [showImportLessons, setShowImportLessons] = useState(false);
   const [lessons, setLessons] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
 
@@ -2554,8 +2557,34 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   : `Save ${term.singular}`}
               </button>
             </form>
+
+            <button
+              type="button"
+              className="li-open-btn"
+              onClick={() => { closeAddLesson(); setShowImportLessons(true); }}
+            >
+              <FaFileImport /> Import from a spreadsheet
+            </button>
           </div>
         </div>
+      )}
+      {showImportLessons && coachId && (
+        <ImportLessons
+          coachId={coachId}
+          isPro={isPro}
+          defaultDate={selectedCalendarDate}
+          defaultDuration={settings.defaultLessonDuration}
+          lessonTerm={term}
+          onClose={() => setShowImportLessons(false)}
+          onImported={(ids, firstDate) => {
+            setShowImportLessons(false);
+            syncToGoogle("lesson", ids);
+            queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+            queryClient.invalidateQueries({ queryKey: ["students", coachId] });
+            queryClient.invalidateQueries({ queryKey: ["coach-students", coachId] });
+            setSelectedCalendarDate(firstDate);
+          }}
+        />
       )}
       {showAddEvent && (
         <div className="add-lesson-overlay" onClick={closeAddEvent}>

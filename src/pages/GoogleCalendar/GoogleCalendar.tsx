@@ -26,6 +26,31 @@ type GoogleStatus = {
   syncEvents?: boolean;
 };
 
+// OAuth "state" (security audit M3, Dec 2026): a random value saved in this
+// tab before going to Google and checked when Google sends the coach back,
+// so a sign-in started by someone else (a crafted ?code= link) is refused.
+const OAUTH_STATE_KEY = "billio_google_oauth_state";
+
+function newOAuthState() {
+  const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+  try {
+    sessionStorage.setItem(OAUTH_STATE_KEY, state);
+  } catch {
+    // Storage blocked: the return check will ask the coach to try again.
+  }
+  return state;
+}
+
+function takeOAuthState() {
+  try {
+    const state = sessionStorage.getItem(OAUTH_STATE_KEY);
+    sessionStorage.removeItem(OAUTH_STATE_KEY);
+    return state;
+  } catch {
+    return null;
+  }
+}
+
 export default function GoogleCalendar() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -112,7 +137,17 @@ export default function GoogleCalendar() {
 
     const code = searchParams.get("code");
     if (code) {
+      // Only finish a sign-in this tab started (see handleConnect): a code
+      // from someone else's link would connect THEIR Google calendar.
+      const expectedState = takeOAuthState();
+      const stateMatches = !!expectedState && searchParams.get("state") === expectedState;
       (async () => {
+        if (!stateMatches) {
+          setSearchParams({}, { replace: true });
+          setErrorMsg("That Google sign-in couldn't be confirmed. Please tap Connect again.");
+          await loadStatus();
+          return;
+        }
         setConnecting(true);
         setErrorMsg("");
         try {
@@ -142,6 +177,7 @@ export default function GoogleCalendar() {
       access_type: "offline",
       prompt: "select_account consent",
       scope: "https://www.googleapis.com/auth/calendar",
+      state: newOAuthState(),
     });
     window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }

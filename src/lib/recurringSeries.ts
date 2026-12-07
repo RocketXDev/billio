@@ -39,6 +39,8 @@ export type SeriesDetails = SeriesShape & {
   // Dates the coach deleted one lesson of the series on: never re-added.
   // Missing before supabase/sql/recurring_skipped_dates.sql has run.
   skipped_dates?: string[] | null;
+  // A video series: every lesson gets this room (video_lessons_scheduled.sql).
+  virtual_room_id?: string | null;
 };
 
 type SeriesLessonRow = {
@@ -130,6 +132,8 @@ export function seriesLessonRow(coachId: string, seriesId: string, series: Serie
     is_recurring: true,
     recurring_series_id: seriesId,
     recurring_occurrence_date: date,
+    // Only when the series knows the column (before the SQL it's absent).
+    ...(series.virtual_room_id !== undefined ? { virtual_room_id: series.virtual_room_id } : {}),
   };
 }
 

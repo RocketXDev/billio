@@ -239,7 +239,7 @@ export default function VirtualLessons() {
       const since = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
       const { data: calls, error } = await supabase
         .from("virtual_calls")
-        .select("id, started_at, billable_seconds, virtual_rooms(kind, title, code, student_ids)")
+        .select("id, room_id, started_at, billable_seconds, virtual_rooms(kind, title, code, student_ids)")
         .eq("coach_id", coachId)
         .eq("lesson_prompt_done", false)
         .not("ended_at", "is", null)
@@ -248,14 +248,21 @@ export default function VirtualLessons() {
         .order("started_at", { ascending: false })
         .limit(5);
       if (error) throw error;
-      const ids = (calls ?? []).map((c) => c.id);
+      // A scheduled video lesson is already in the history: no prompt. (Before
+      // video_lessons_scheduled.sql has run this lookup fails and changes nothing.)
+      const roomIds = [...new Set((calls ?? []).map((c) => c.room_id).filter(Boolean))];
+      const { data: scheduled, error: scheduledError } = roomIds.length
+        ? await supabase.from("lessons").select("virtual_room_id").eq("coach_id", coachId).in("virtual_room_id", roomIds)
+        : { data: [], error: null };
+      const scheduledRooms = new Set(scheduledError ? [] : (scheduled ?? []).map((l: { virtual_room_id: string }) => l.virtual_room_id));
+      const ids = (calls ?? []).filter((c) => !scheduledRooms.has(c.room_id)).map((c) => c.id);
       const { data: people } = ids.length
         ? await supabase
             .from("virtual_participants")
             .select("call_id, display_name, is_coach, joined_at")
             .in("call_id", ids)
         : { data: [] };
-      return (calls ?? []).map((c) => {
+      return (calls ?? []).filter((c) => !scheduledRooms.has(c.room_id)).map((c) => {
         const room = (Array.isArray(c.virtual_rooms) ? c.virtual_rooms[0] : c.virtual_rooms) as
           | { kind: "personal" | "lesson"; title: string | null; code: string; student_ids: string[] }
           | null;

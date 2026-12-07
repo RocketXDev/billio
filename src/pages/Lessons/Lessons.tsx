@@ -18,6 +18,7 @@ import {
   FaRedoAlt,
   FaHistory,
   FaFileImport,
+  FaVideo,
   FaBell,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
@@ -26,6 +27,7 @@ import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
 import ImportLessons from "./ImportLessons";
+import { createLessonRoom, joinLink, virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 import { rememberSkippedDate, seriesOccurrences, seriesSlotOf, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
 import { useNavigate } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
@@ -69,6 +71,29 @@ function Lessons() {
   const term = useLessonTerm();
   const queryClient = useQueryClient();
 
+  const videoEnabled = !!coachId && virtualLessonsEnabledFor(coachId);
+  // Join codes of the coach's rooms, for a video lesson's Start / Copy link.
+  const { data: videoRooms } = useQuery({
+    queryKey: ["video-lesson-rooms", coachId],
+    enabled: videoEnabled,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("virtual_rooms").select("id, code").eq("coach_id", coachId);
+      if (error) throw error;
+      return Object.fromEntries((data ?? []).map((room: { id: string; code: string }) => [room.id, room.code])) as Record<string, string>;
+    },
+  });
+
+  // A room for a video lesson or series: the student is on it, so the
+  // waiting room greets them by name. One room per series, so the link stays
+  // the same every week.
+  async function makeVideoRoom(studentName: string, studentId: string, type: string) {
+    const title = [studentName.trim(), type.trim()].filter(Boolean).join(" · ").slice(0, 80) || "Video lesson";
+    const { room } = await createLessonRoom(title, [studentId]);
+    queryClient.invalidateQueries({ queryKey: ["video-lesson-rooms", coachId] });
+    queryClient.invalidateQueries({ queryKey: ["virtual-lessons"] });
+    return room.id;
+  }
+
   // Fire-and-forget push to Google Calendar (no-op if not connected) - never
   // blocks or surfaces errors, since a sync hiccup must not affect saving the
   // actual lesson/event.
@@ -83,6 +108,9 @@ function Lessons() {
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [showAddLesson, setShowAddLesson] = useState(false);
   const [showImportLessons, setShowImportLessons] = useState(false);
+  // "Video lesson": the lesson (or series) gets its own virtual room and link.
+  const [isVideo, setIsVideo] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [lessons, setLessons] = useState<any[]>([]);
   const [events, setEvents] = useState<any[]>([]);
 
@@ -572,6 +600,7 @@ function Lessons() {
         setHourlyRate("");
         setNotes("");
         setIsRecurring(false);
+    setIsVideo(false);
         setRecurringFrequency("weekly");
         setRecurringDays([]);
         setRecurringEndDate("");
@@ -602,6 +631,18 @@ function Lessons() {
         queryClient.invalidateQueries({ queryKey: ["coach-students", coachId] });
       }
 
+      let videoRoomId: string | null = null;
+      if (isVideo) {
+        try {
+          videoRoomId = await makeVideoRoom(cleanStudentName, finalStudentId, lessonType);
+        } catch (error) {
+          showError("set up the video lesson", error);
+          return;
+        }
+      }
+      // Only sent for video lessons (the column comes with video_lessons_scheduled.sql).
+      const videoFields: { virtual_room_id?: string } = videoRoomId ? { virtual_room_id: videoRoomId } : {};
+
       if (isRecurring) {
         if (recurringDays.length === 0) { showWarning("Please select at least one day."); return; }
         if (!recurringEndDate) { showWarning("Please select an end date."); return; }
@@ -621,6 +662,7 @@ function Lessons() {
           notes: notes || null,
           active: true,
           updated_at: new Date().toISOString(),
+          ...videoFields,
         };
 
         const { data: newSeries, error: seriesError } = await supabase
@@ -652,6 +694,7 @@ function Lessons() {
             is_recurring: true,
             recurring_series_id: newSeries.id,
             recurring_occurrence_date: date,
+            ...videoFields,
           }));
           const { data: insertedLessons, error: lessonError } = await supabase
             .from("lessons").insert(lessonRows).select("id");
@@ -677,7 +720,8 @@ function Lessons() {
             hourly_rate: Number(hourlyRate),
             rate: calculatedRate,
             notes: notes || null,
-            billing_status: "unbilled"
+            billing_status: "unbilled",
+            ...videoFields,
           })
           .select(`
             *,
@@ -707,6 +751,7 @@ function Lessons() {
       setHourlyRate("");
       setNotes("");
       setIsRecurring(false);
+    setIsVideo(false);
       setRecurringFrequency("weekly");
       setRecurringDays([]);
       setRecurringEndDate("");
@@ -751,6 +796,7 @@ function Lessons() {
     setHourlyRate(String(lesson.hourly_rate || ""));
     setNotes(lesson.notes || "");
     setBillingStatus(lesson.billing_status || "unbilled");
+    setIsVideo(!!lesson.virtual_room_id);
     setEditSeriesMode(false);
     setSeriesData(null);
     setSeriesDays([]);
@@ -793,6 +839,7 @@ function Lessons() {
     setSeriesEndDate("");
     setSeriesFrequency("weekly");
     setIsRecurring(false);
+    setIsVideo(false);
     setRecurringFrequency("weekly");
     setRecurringDays([]);
     setRecurringEndDate("");
@@ -871,7 +918,21 @@ function Lessons() {
         if (seriesDays.length === 0) { showWarning("Please select at least one day."); return; }
         if (!seriesEndDate) { showWarning("Please select an end date."); return; }
 
+        // Video lesson switched on or off for the whole series.
+        const seriesRoom: string | null = seriesData.virtual_room_id ?? null;
+        let nextSeriesRoom = isVideo ? seriesRoom : null;
+        if (isVideo && !seriesRoom) {
+          try {
+            nextSeriesRoom = await makeVideoRoom(studentName, editingLesson.student_id, lessonType);
+          } catch (error) {
+            showError("set up the video lesson", error);
+            return;
+          }
+        }
+        const seriesVideoChanged = nextSeriesRoom !== seriesRoom;
+
         const seriesPayload = {
+          ...(seriesVideoChanged ? { virtual_room_id: nextSeriesRoom } : {}),
           title: lessonType.trim() || null,
           start_time: startTime,
           duration_minutes: Number(durationMinutes),
@@ -896,6 +957,16 @@ function Lessons() {
           from: todayString(),
         });
         syncToGoogle("lesson", changedIds);
+        if (!seriesLessonsError && seriesVideoChanged) {
+          // Upcoming lessons the rebuild kept (moved, invoiced) follow too.
+          const { error: videoError } = await supabase
+            .from("lessons")
+            .update({ virtual_room_id: nextSeriesRoom })
+            .eq("coach_id", coachId)
+            .eq("recurring_series_id", seriesData.id)
+            .gte("lesson_date", todayString());
+          if (videoError) showError("update the video lessons", videoError);
+        }
         if (seriesLessonsError) {
           queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
           queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
@@ -908,6 +979,20 @@ function Lessons() {
         closeEditLesson();
         return;
       }
+
+      // Video lesson switched on (a new room) or off for this lesson / new series.
+      const lessonRoom: string | null = editingLesson.virtual_room_id ?? null;
+      let nextLessonRoom = isVideo ? lessonRoom : null;
+      if (isVideo && !lessonRoom) {
+        try {
+          nextLessonRoom = await makeVideoRoom(studentName, editingLesson.student_id, lessonType);
+        } catch (error) {
+          showError("set up the video lesson", error);
+          return;
+        }
+      }
+      const editVideoFields: { virtual_room_id?: string | null } =
+        nextLessonRoom !== lessonRoom || nextLessonRoom ? { virtual_room_id: nextLessonRoom } : {};
 
       // ── Convert to recurring ──
       if (isRecurring && !editingLesson.is_recurring) {
@@ -929,6 +1014,7 @@ function Lessons() {
           notes: notes || null,
           active: true,
           updated_at: new Date().toISOString(),
+          ...editVideoFields,
         };
 
         const { data: newSeries, error: seriesError } = await supabase
@@ -950,6 +1036,7 @@ function Lessons() {
           is_recurring: true,
           recurring_series_id: newSeries.id,
           recurring_occurrence_date: lessonDate,
+          ...editVideoFields,
         }).eq("id", editingLesson.id).eq("coach_id", coachId);
 
         // Insert remaining occurrences (skip current lesson's date)
@@ -972,6 +1059,7 @@ function Lessons() {
             is_recurring: true,
             recurring_series_id: newSeries.id,
             recurring_occurrence_date: date,
+            ...editVideoFields,
           }));
           const { data: insertedLessons, error: occurrencesError } = await supabase.from("lessons").insert(lessonRows).select("id");
           if (occurrencesError) showError("make the lesson recurring", occurrencesError);
@@ -999,6 +1087,7 @@ function Lessons() {
           rate: calculatedRate,
           notes: notes || null,
           billing_status: billingStatus,
+          ...(nextLessonRoom !== lessonRoom ? { virtual_room_id: nextLessonRoom } : {}),
         })
         .eq("id", editingLesson.id)
         .eq("coach_id", coachId)
@@ -1415,6 +1504,7 @@ function Lessons() {
     setBillingMode(group.billing_mode || "per_student");
     setHourlyRate(group.rate_amount != null ? String(group.rate_amount) : "");
     setIsRecurring(false);
+    setIsVideo(false);
   }
 
   async function loadCoachStudents() {
@@ -1545,6 +1635,7 @@ function Lessons() {
     setBillingStatus("unbilled");
     setEditingLesson(null);
     setIsRecurring(false);
+    setIsVideo(false);
     setRecurringFrequency("weekly");
     setRecurringDays([]);
     setRecurringEndDate("");
@@ -1640,6 +1731,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
         <div>
           <strong>
+            {lesson.virtual_room_id && <FaVideo className="lesson-video-mark" aria-label="Video lesson" />}
             {lesson.students?.student_name || lesson.student_name || "Student"} •{" "}
             {formatTime(lesson.start_time)}
           </strong>
@@ -1680,7 +1772,10 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         </div>
 
         <div className="lesson-page-info">
-          <strong>{lesson.students?.student_name || lesson.student_name || "Student"}</strong>
+          <strong>
+            {lesson.virtual_room_id && <FaVideo className="lesson-video-mark" aria-label="Video lesson" />}
+            {lesson.students?.student_name || lesson.student_name || "Student"}
+          </strong>
           <span>${formatMoney(lesson.rate)}{lesson.lesson_type ? ` • ${lesson.lesson_type}` : ""}</span>
         </div>
 
@@ -2485,6 +2580,24 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 />
               </div>
 
+              {videoEnabled && !isGroup && (
+                <div className="lesson-recurring-toggle-row">
+                  <div className="lesson-recurring-toggle-label">
+                    <FaVideo className="lesson-recurring-icon" />
+                    <span>Video lesson</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`lesson-recurring-toggle-btn ${isVideo ? "active" : ""}`}
+                    onClick={() => setIsVideo((on) => !on)}
+                    aria-label="Video lesson"
+                    aria-pressed={isVideo}
+                  >
+                    <span className="lesson-recurring-toggle-knob" />
+                  </button>
+                </div>
+              )}
+
               <div className="lesson-recurring-toggle-row">
                 <div className="lesson-recurring-toggle-label">
                   <FaRedoAlt className="lesson-recurring-icon" />
@@ -2824,6 +2937,24 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 <label htmlFor="editNotes">Notes</label>
                 <textarea id="editNotes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
+
+              {videoEnabled && !editingLesson.group_lesson_id && (
+                <div className="lesson-recurring-toggle-row">
+                  <div className="lesson-recurring-toggle-label">
+                    <FaVideo className="lesson-recurring-icon" />
+                    <span>Video lesson</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`lesson-recurring-toggle-btn ${isVideo ? "active" : ""}`}
+                    onClick={() => setIsVideo((on) => !on)}
+                    aria-label="Video lesson"
+                    aria-pressed={isVideo}
+                  >
+                    <span className="lesson-recurring-toggle-knob" />
+                  </button>
+                </div>
+              )}
 
               {/* Make Recurring — only for non-recurring lessons */}
               {!editingLesson.is_recurring && (
@@ -3267,6 +3398,46 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 <div className="lesson-view-notes">
                   <span>Notes</span>
                   <span>{viewingLesson.notes}</span>
+                </div>
+              )}
+              {viewingLesson.virtual_room_id && (
+                <div className="lesson-view-video">
+                  <div className="lesson-view-video-head">
+                    <FaVideo />
+                    <strong>Video {term.lower}</strong>
+                  </div>
+                  {videoRooms?.[viewingLesson.virtual_room_id] ? (
+                    <span className="lesson-view-video-link">{joinLink(videoRooms[viewingLesson.virtual_room_id])}</span>
+                  ) : (
+                    <span className="lesson-view-video-link">Loading the link…</span>
+                  )}
+                  <div className="lesson-view-video-actions">
+                    <button
+                      type="button"
+                      className="lesson-view-video-copy"
+                      disabled={!videoRooms?.[viewingLesson.virtual_room_id]}
+                      onClick={async () => {
+                        const code = videoRooms?.[viewingLesson.virtual_room_id];
+                        if (!code) return;
+                        try {
+                          await navigator.clipboard.writeText(joinLink(code));
+                          setCopiedLink(true);
+                          window.setTimeout(() => setCopiedLink(false), 2000);
+                        } catch (error) {
+                          showError("copy the link", error);
+                        }
+                      }}
+                    >
+                      {copiedLink ? "Copied" : "Copy link"}
+                    </button>
+                    <button
+                      type="button"
+                      className="lesson-view-video-start"
+                      onClick={() => navigate(`/virtual-lessons/call/${viewingLesson.virtual_room_id}`)}
+                    >
+                      <FaVideo /> Start call
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

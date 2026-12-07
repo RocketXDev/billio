@@ -563,3 +563,28 @@
     transform: translateX(-50%);
   }
 }
+
+/* Shown to the person sharing when their share has no sound. */
+.vc-share-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 12px 8px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.vc-scope .vc-share-hint button {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  font-size: 18px;
+  line-height: 1;
+  color: var(--vc-muted);
+  cursor: pointer;
+}

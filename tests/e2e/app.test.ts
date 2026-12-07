@@ -102,6 +102,100 @@ test("Invoices opened right after the Dashboard still offers Combine for sibling
   assert.equal(fake.requests("POST", "fn:send-single-invoice").length, 0, "did not send a lone invoice");
 });
 
+// ── Scheduled video lessons ─────────────────────────────────────────────────
+
+function videoRoomFake(fake: ReturnType<typeof seedWorld>) {
+  fake.db.virtual_rooms = fake.db.virtual_rooms ?? [];
+  fake.functionResponses["virtual-room"] = (body: any) => {
+    if (body.action === "create") {
+      const room = { id: `room-${fake.db.virtual_rooms.length + 1}`, coach_id: "coach-1", kind: "lesson", code: "VID123", title: body.title, student_ids: body.studentIds, status: "open" };
+      fake.db.virtual_rooms.push(room);
+      return { room };
+    }
+    return { ok: true };
+  };
+}
+
+test("A video lesson gets its own room and link, with Start call in its details", async () => {
+  const fake = seedWorld();
+  videoRoomFake(fake);
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openAddLessonForm(page);
+  await page.locator("#studentName").fill("Liam Chen");
+  await page.locator("#lessonDate").fill("2026-10-15");
+  await page.locator("#startTime").fill("16:00");
+  await page.locator("#hourlyRate").fill("60");
+  await page.getByRole("button", { name: "Video lesson" }).click();
+  await page.locator(".save-lesson-btn").click();
+  await waitFor(() => fake.rows("lessons").some((l) => l.lesson_date === "2026-10-15" && l.virtual_room_id === "room-1"), "video lesson saved");
+  const create = fake.requests("POST", "fn:virtual-room").find((r: any) => r.body?.action === "create");
+  assert.equal(create?.body?.title, "Liam Chen");
+  assert.deepEqual(create?.body?.studentIds, ["student-2"]);
+
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  const row = page.locator(".calendar-detail-row", { hasText: "Liam Chen" });
+  await row.getByLabel("Video lesson").waitFor();
+  await row.click();
+  await page.getByText("/join/VID123").waitFor();
+  await page.getByRole("button", { name: "Start call" }).click();
+  await page.waitForURL(/\/virtual-lessons\/call\/room-1$/);
+});
+
+test("A repeating video lesson uses one room for the whole series", async () => {
+  const fake = seedWorld();
+  videoRoomFake(fake);
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openAddLessonForm(page);
+  await page.locator("#studentName").fill("Liam Chen");
+  await page.locator("#lessonDate").fill("2026-10-15");
+  await page.locator("#startTime").fill("16:00");
+  await page.locator("#hourlyRate").fill("60");
+  await page.getByRole("button", { name: "Video lesson" }).click();
+  await page.locator(".lesson-recurring-toggle-row", { hasText: "Make Recurring" }).locator(".lesson-recurring-toggle-btn").click();
+  await page.locator("#recurringEndDate").fill("2026-11-05");
+  await page.locator(".save-lesson-btn").click();
+  await waitFor(() => fake.rows("lessons").filter((l) => l.recurring_series_id).length === 4, "four Thursdays");
+  assert.equal(fake.requests("POST", "fn:virtual-room").filter((r: any) => r.body?.action === "create").length, 1, "one room");
+  assert.equal(fake.rows("recurring_lessons")[0].virtual_room_id, "room-1");
+  assert.ok(fake.rows("lessons").filter((l) => l.recurring_series_id).every((l) => l.virtual_room_id === "room-1"));
+});
+
+test("Turning video off on a lesson makes it a normal lesson again", async () => {
+  const fake = seedWorld();
+  videoRoomFake(fake);
+  fake.db.virtual_rooms.push({ id: "room-9", coach_id: "coach-1", kind: "lesson", code: "VID999", title: "Liam", student_ids: ["student-2"], status: "open" });
+  const liam = fake.db.lessons.find((l: any) => l.id === "lesson-liam");
+  liam.virtual_room_id = "room-9";
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*5\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).locator(".lesson-edit-btn").click();
+  const toggle = page.getByRole("button", { name: "Video lesson" });
+  assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+  await toggle.click();
+  await page.locator(".save-lesson-btn").click();
+  await waitFor(() => fake.rows("lessons").find((l) => l.id === "lesson-liam")?.virtual_room_id === null, "video removed");
+});
+
+test("After a scheduled video lesson's call there's no 'add to history' prompt", async () => {
+  const fake = seedWorld();
+  fake.db.virtual_rooms = [{ id: "room-v", coach_id: "coach-1", kind: "lesson", code: "VID123", title: "Liam", student_ids: ["student-2"], status: "open" }];
+  fake.db.virtual_calls = [{ id: "call-v", coach_id: "coach-1", room_id: "room-v", started_at: "2026-10-14T15:00:00Z", ended_at: "2026-10-14T15:45:00Z", billable_seconds: 2700, lesson_prompt_done: false }];
+  fake.db.virtual_participants = [];
+  fake.db.lessons.find((l: any) => l.id === "lesson-today").virtual_room_id = "room-v";
+  fake.functionResponses["virtual-room"] = () => ({
+    plan: "pro", personalRoom: { id: "room-p", kind: "personal", code: "K7Q4MZ", title: "My room", student_ids: [], status: "open", created_at: "2026-10-01T00:00:00Z" },
+    lessonRooms: [], hours: { includedSeconds: 108000, usedSeconds: 0, extraSeconds: 0, remainingSeconds: 108000 },
+  });
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByText("Your room").first().waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(await page.getByText("Not in your history yet").count(), 0);
+});
+
 // ── Students: fill from phone contacts ──────────────────────────────────────
 
 test("Students: no 'from contacts' button where the browser can't read contacts", async () => {

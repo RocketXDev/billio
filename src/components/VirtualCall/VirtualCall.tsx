@@ -2,12 +2,19 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FaSyncAlt, FaThLarge, FaUser } from "react-icons/fa";
 import "@livekit/components-styles";
 import "./VirtualCall.css";
-import { Track, type DisconnectReason, type LocalVideoTrack } from "livekit-client";
+import { AudioPresets, Track, type DisconnectReason, type LocalVideoTrack, type ScreenShareCaptureOptions, type TrackPublishOptions } from "livekit-client";
 import {
   CarouselLayout,
   Chat,
+  ChatIcon,
+  ChatToggle,
   ConnectionStateToast,
-  ControlBar,
+  DisconnectButton,
+  LeaveIcon,
+  MediaDeviceMenu,
+  TrackToggle,
+  useLocalParticipantPermissions,
+  usePersistentUserChoices,
   FocusLayout,
   FocusLayoutContainer,
   GridLayout,
@@ -90,6 +97,115 @@ function CallTimer() {
       {h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`}
     </span>
   );
+}
+
+// Screen sharing with sound. The computer's sound comes with the screen when
+// the browser allows it: Chrome on Windows (Entire Screen + "Also share system
+// audio"), Chrome 141+ on macOS 14.2+, or any Chrome tab ("Also share tab
+// audio"). Safari never shares sound. Voice clean-up (echo cancellation, noise
+// suppression, volume levelling) is off and the sound is sent in music
+// quality, so a song or a routine's music comes through as it is.
+const SHARE_CAPTURE: ScreenShareCaptureOptions = {
+  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+  systemAudio: "include",
+  selfBrowserSurface: "exclude",
+  surfaceSwitching: "include",
+};
+const SHARE_PUBLISH: TrackPublishOptions = { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: false };
+
+const canShareScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
+
+// The bottom bar: LiveKit's own buttons (same look as its ControlBar), with
+// the screen share set up for sound as above.
+function CallControls({ isCoach }: { isCoach: boolean }) {
+  const permissions = useLocalParticipantPermissions();
+  const { localParticipant } = useLocalParticipant();
+  // Remembered for the next call, as LiveKit's own bar did.
+  const { saveAudioInputEnabled, saveVideoInputEnabled, saveAudioInputDeviceId, saveVideoInputDeviceId } = usePersistentUserChoices();
+  const [shareable] = useState(canShareScreen);
+  const [silentShare, setSilentShare] = useState(false);
+  const hintTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(hintTimer.current), []);
+
+  function onShareChange(enabled: boolean) {
+    window.clearTimeout(hintTimer.current);
+    if (!enabled) {
+      setSilentShare(false);
+      return;
+    }
+    // The sound track arrives with the screen if the browser shared any.
+    hintTimer.current = window.setTimeout(() => {
+      const hasSound = !!localParticipant.getTrackPublication(Track.Source.ScreenShareAudio);
+      setSilentShare(!hasSound);
+      if (!hasSound) hintTimer.current = window.setTimeout(() => setSilentShare(false), 15000);
+    }, 1500);
+  }
+
+  const can = (source: Track.Source) =>
+    !!permissions?.canPublish && (permissions.canPublishSources.length === 0 || permissions.canPublishSources.some((s) => String(s) === String(sourceNumber(source))));
+
+  return (
+    <>
+      {silentShare && (
+        <div className="vc-share-hint" role="status">
+          <span>
+            Your screen is shared without sound. To include your computer's sound, stop and share again: pick
+            <strong> Entire Screen</strong> and turn on <strong>Also share system audio</strong>, or pick a
+            <strong> Chrome tab</strong> and turn on <strong>Also share tab audio</strong>. Safari can't share sound.
+          </span>
+          <button type="button" onClick={() => setSilentShare(false)} aria-label="Close">×</button>
+        </div>
+      )}
+      <div className="lk-control-bar">
+        {can(Track.Source.Microphone) && (
+          <div className="lk-button-group">
+            <TrackToggle source={Track.Source.Microphone} showIcon onChange={(on, byUser) => byUser && saveAudioInputEnabled(on)} />
+            <div className="lk-button-group-menu">
+              <MediaDeviceMenu kind="audioinput" onActiveDeviceChange={(_kind, id) => saveAudioInputDeviceId(id ?? "default")} />
+            </div>
+          </div>
+        )}
+        {can(Track.Source.Camera) && (
+          <div className="lk-button-group">
+            <TrackToggle source={Track.Source.Camera} showIcon onChange={(on, byUser) => byUser && saveVideoInputEnabled(on)} />
+            <div className="lk-button-group-menu">
+              <MediaDeviceMenu kind="videoinput" onActiveDeviceChange={(_kind, id) => saveVideoInputDeviceId(id ?? "default")} />
+            </div>
+          </div>
+        )}
+        {shareable && can(Track.Source.ScreenShare) && (
+          <TrackToggle
+            source={Track.Source.ScreenShare}
+            captureOptions={SHARE_CAPTURE}
+            publishOptions={SHARE_PUBLISH}
+            showIcon
+            onChange={onShareChange}
+            aria-label="Share screen"
+          />
+        )}
+        {!!permissions?.canPublishData && (
+          <ChatToggle aria-label="Chat">
+            <ChatIcon />
+          </ChatToggle>
+        )}
+        {!isCoach && (
+          <DisconnectButton aria-label="Leave">
+            <LeaveIcon />
+          </DisconnectButton>
+        )}
+      </div>
+    </>
+  );
+}
+
+// LiveKit's permission list uses numbers for sources (camera 1, mic 2, screen 3).
+function sourceNumber(source: Track.Source) {
+  switch (source) {
+    case Track.Source.Camera: return 1;
+    case Track.Source.Microphone: return 2;
+    case Track.Source.ScreenShare: return 3;
+    default: return 0;
+  }
 }
 
 // Phones and tablets: one tap between the front and back camera (e.g. to film
@@ -227,10 +343,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           {side}
           <Chat className="vc-chat" style={showChat ? undefined : { display: "none" }} />
         </div>
-        <ControlBar
-          variation="minimal"
-          controls={{ microphone: true, camera: true, chat: true, screenShare: true, settings: false, leave: !isCoach }}
-        />
+        <CallControls isCoach={isCoach} />
       </div>
       </CallSignalsProvider>
     </LayoutContextProvider>

@@ -284,7 +284,12 @@ export default function RecurringLessons() {
       const { error: lessonsError, changedIds } = await writeSeriesLessons({
         coachId,
         seriesId: seriesId!,
-        series: { ...seriesPayload, skipped_dates: formSkipped },
+        series: {
+          ...seriesPayload,
+          skipped_dates: formSkipped,
+          // A video series keeps its room for the rebuilt lessons.
+          ...(editingSeries && "virtual_room_id" in editingSeries ? { virtual_room_id: editingSeries.virtual_room_id } : {}),
+        },
         before: editingSeries,
         from: editingSeries ? todayString() : rangeStart,
       });

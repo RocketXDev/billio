@@ -1800,3 +1800,65 @@
 .li-status-limit { color: #b45309; }
 .li-status-no_time,
 .li-status-no_name { color: #dc2626; }
+
+/* ── Video lessons (a lesson with its own virtual room) ── */
+.lesson-video-mark {
+  margin-right: 6px;
+  font-size: 0.85em;
+  color: var(--primary-purple);
+  vertical-align: -1px;
+}
+
+.lesson-view-video {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--input-bg);
+}
+
+.lesson-view-video-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--primary-purple);
+}
+
+.lesson-view-video-head strong { color: var(--main-text); }
+
+.lesson-view-video-link {
+  font-size: 13px;
+  color: var(--secondary-text);
+  overflow-wrap: anywhere;
+}
+
+.lesson-view-video-actions { display: flex; gap: 10px; }
+
+.lesson-view-video-actions button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  margin: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lesson-view-video-copy {
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--main-text);
+}
+
+.lesson-view-video-start {
+  border: none;
+  background: var(--primary-purple);
+  color: #fff;
+}

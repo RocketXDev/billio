@@ -114,6 +114,16 @@ function videoRoomFake(fake: ReturnType<typeof seedWorld>) {
     }
     return { ok: true };
   };
+  fake.functionResponses["send-video-invite"] = (body: any) =>
+    ({ success: true, email: "grace@example.com", phone: null, lessons: fake.rows("lessons").filter((l) => l.virtual_room_id === body.roomId).length });
+}
+
+async function closeInviteNotice(page: Page, title = "Invitation sent") {
+  await popup(page).waitFor();
+  assert.equal(await page.locator("#notice-title").innerText(), title);
+  const text = await popup(page).innerText();
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  return text;
 }
 
 test("A video lesson gets its own room and link, with Start call in its details", async () => {
@@ -132,6 +142,8 @@ test("A video lesson gets its own room and link, with Start call in its details"
   const create = fake.requests("POST", "fn:virtual-room").find((r: any) => r.body?.action === "create");
   assert.equal(create?.body?.title, "Liam Chen");
   assert.deepEqual(create?.body?.studentIds, ["student-2"]);
+  assert.match(await closeInviteNotice(page), /sent to grace@example\.com/);
+  assert.deepEqual(fake.requests("POST", "fn:send-video-invite").map((r: any) => r.body?.roomId), ["room-1"]);
 
   await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
   const row = page.locator(".calendar-detail-row", { hasText: "Liam Chen" });
@@ -160,6 +172,34 @@ test("A repeating video lesson uses one room for the whole series", async () => 
   assert.equal(fake.requests("POST", "fn:virtual-room").filter((r: any) => r.body?.action === "create").length, 1, "one room");
   assert.equal(fake.rows("recurring_lessons")[0].virtual_room_id, "room-1");
   assert.ok(fake.rows("lessons").filter((l) => l.recurring_series_id).every((l) => l.virtual_room_id === "room-1"));
+  assert.match(await closeInviteNotice(page), /for 4 lessons was sent/);
+  assert.equal(fake.requests("POST", "fn:send-video-invite").length, 1, "one invitation for the series");
+});
+
+test("If the invitation can't go out, the video lesson is still saved and Resend invite retries", async () => {
+  const fake = seedWorld();
+  videoRoomFake(fake);
+  let fail = true;
+  fake.functionResponses["send-video-invite"] = () =>
+    fail ? { error: "There's no email for Liam Chen. Add one in Students, then use Resend invite." } : { success: true, email: "grace@example.com", phone: null, lessons: 1 };
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openAddLessonForm(page);
+  await page.locator("#studentName").fill("Liam Chen");
+  await page.locator("#lessonDate").fill("2026-10-15");
+  await page.locator("#startTime").fill("16:00");
+  await page.locator("#hourlyRate").fill("60");
+  await page.getByRole("button", { name: "Video lesson" }).click();
+  await page.locator(".save-lesson-btn").click();
+  const text = await closeInviteNotice(page, "The invitation wasn't sent");
+  assert.match(text, /no email for Liam Chen/);
+  assert.ok(fake.rows("lessons").some((l) => l.virtual_room_id === "room-1"), "lesson saved anyway");
+
+  fail = false;
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*15\s*$/ }).click();
+  await page.locator(".calendar-detail-row", { hasText: "Liam Chen" }).click();
+  await page.getByRole("button", { name: "Resend invite" }).click();
+  assert.match(await closeInviteNotice(page), /sent to grace@example\.com/);
 });
 
 test("Turning video off on a lesson makes it a normal lesson again", async () => {

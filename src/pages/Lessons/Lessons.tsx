@@ -22,12 +22,12 @@ import {
   FaBell,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
-import { showError, showWarning } from "../../lib/notify";
+import { showError, showErrorMessage, showInfo, showWarning } from "../../lib/notify";
 import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
 import ImportLessons from "./ImportLessons";
-import { createLessonRoom, joinLink, virtualLessonsEnabledFor } from "../../lib/virtualLessons";
+import { createLessonRoom, joinLink, sendVideoInvite, virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 import { rememberSkippedDate, seriesOccurrences, seriesSlotOf, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
 import { useNavigate } from "react-router-dom";
 import { usePlan } from "../../hooks/usePlan";
@@ -92,6 +92,26 @@ function Lessons() {
     queryClient.invalidateQueries({ queryKey: ["video-lesson-rooms", coachId] });
     queryClient.invalidateQueries({ queryKey: ["virtual-lessons"] });
     return room.id;
+  }
+
+  // The invitation with the join link (and a calendar file by email). Runs
+  // after the lesson is saved without holding the form up; if it can't go
+  // out, the lesson stays saved and the coach is told how to retry.
+  const [sendingInvite, setSendingInvite] = useState(false);
+  async function inviteToVideoLesson(roomId: string) {
+    setSendingInvite(true);
+    try {
+      const result = await sendVideoInvite(roomId);
+      const to = [result.email, result.phone].filter(Boolean).join(" and ");
+      showInfo(`The join link${result.lessons > 1 ? ` for ${result.lessons} lessons` : ""} was sent to ${to}.`, "Invitation sent");
+    } catch (error) {
+      showErrorMessage(
+        "The invitation wasn't sent",
+        `${error instanceof Error ? error.message : "Something went wrong."} The ${term.lower} is saved; use Resend invite on it to try again.`,
+      );
+    } finally {
+      setSendingInvite(false);
+    }
   }
 
   // Fire-and-forget push to Google Calendar (no-op if not connected) - never
@@ -699,7 +719,10 @@ function Lessons() {
           const { data: insertedLessons, error: lessonError } = await supabase
             .from("lessons").insert(lessonRows).select("id");
           if (lessonError) { console.log("Recurring lesson insert error:", lessonError); showError("save the lesson", lessonError); }
-          else syncToGoogle("lesson", (insertedLessons || []).map((l: any) => l.id));
+          else {
+            syncToGoogle("lesson", (insertedLessons || []).map((l: any) => l.id));
+            if (videoRoomId) void inviteToVideoLesson(videoRoomId);
+          }
         }
 
         queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
@@ -739,6 +762,7 @@ function Lessons() {
 
         setLessons((prev) => [...prev, lessonData]);
         syncToGoogle("lesson", [lessonData.id]);
+        if (videoRoomId) void inviteToVideoLesson(videoRoomId);
         queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
       }
 
@@ -966,6 +990,7 @@ function Lessons() {
             .eq("recurring_series_id", seriesData.id)
             .gte("lesson_date", todayString());
           if (videoError) showError("update the video lessons", videoError);
+          else if (nextSeriesRoom) void inviteToVideoLesson(nextSeriesRoom);
         }
         if (seriesLessonsError) {
           queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
@@ -1066,6 +1091,7 @@ function Lessons() {
           pushIds.push(...(insertedLessons || []).map((l: any) => l.id));
         }
         syncToGoogle("lesson", pushIds);
+        if (nextLessonRoom) void inviteToVideoLesson(nextLessonRoom);
 
         queryClient.invalidateQueries({ queryKey: ["recurring-lessons", coachId] });
         queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
@@ -1102,6 +1128,7 @@ function Lessons() {
 
       setLessons((prev) => prev.map((lesson) => (lesson.id === editingLesson.id ? data : lesson)));
       syncToGoogle("lesson", [data.id]);
+      if (nextLessonRoom && nextLessonRoom !== lessonRoom) void inviteToVideoLesson(nextLessonRoom);
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
       const invoiceSyncError = await syncInvoiceStatusFromLesson(editingLesson.id);
       if (invoiceSyncError) showError("update the related invoice", invoiceSyncError);
@@ -3438,6 +3465,14 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                       <FaVideo /> Start call
                     </button>
                   </div>
+                  <button
+                    type="button"
+                    className="lesson-view-video-resend"
+                    disabled={sendingInvite}
+                    onClick={() => inviteToVideoLesson(viewingLesson.virtual_room_id)}
+                  >
+                    {sendingInvite ? "Sending…" : "Resend invite"}
+                  </button>
                 </div>
               )}
             </div>

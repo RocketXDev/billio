@@ -1862,3 +1862,17 @@
   background: var(--primary-purple);
   color: #fff;
 }
+
+.lesson-view-video-resend {
+  align-self: center;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--primary-purple);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}

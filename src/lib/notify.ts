@@ -99,6 +99,11 @@ export function showErrorMessage(title: string, message?: string, error?: unknow
   push({ tone: "error", title, message, detail: errorText(error) });
 }
 
+/** Something worked and the coach should know (e.g. an invitation went out). */
+export function showInfo(message: string, title: string) {
+  push({ tone: "info", title, message });
+}
+
 /** Input needs fixing before we can continue. */
 export function showWarning(message: string, title = "Check your details") {
   push({ tone: "warning", title, message });

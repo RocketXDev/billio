@@ -81,6 +81,12 @@ export function createLessonRoom(title: string, studentIds: string[]) {
   return virtualRoom<{ room: VirtualRoom }>({ action: "create", title, studentIds });
 }
 
+/** Emails/texts the student the join link for a scheduled video lesson
+ *  (supabase/functions/send-video-invite). */
+export function sendVideoInvite(roomId: string) {
+  return invoke<{ success: true; email: string | null; phone: string | null; lessons: number }>("send-video-invite", { roomId });
+}
+
 export function deleteLessonRoom(roomId: string) {
   return virtualRoom<{ ok: true }>({ action: "delete", roomId });
 }

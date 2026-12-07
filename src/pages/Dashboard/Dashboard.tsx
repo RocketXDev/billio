@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import { formatUSPhoneInput } from "../../lib/phone";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
 import { forgetAppStoreUser } from "../../lib/appStoreBilling";
@@ -1242,16 +1243,6 @@ function Dashboard() {
     resetLessonForm();
   }
 
-  function formatUSPhoneInput(value: string) {
-    const digits = value.replace(/\D/g, "").slice(0, 10);
-
-    if (digits.length <= 3) return digits;
-    if (digits.length <= 6) {
-      return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
-    }
-
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
 
   if (dataLoading) {
     return (

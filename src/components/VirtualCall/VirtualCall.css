@@ -394,9 +394,16 @@
 
 .vc-code-form {
   display: flex;
+  /* Billio's site-wide form style makes forms a left-aligned column. */
+  flex-direction: row;
+  align-items: stretch;
+  justify-content: center;
+  width: 100%;
   gap: 10px;
   margin-top: 6px;
 }
+
+.vc-code-form .vc-btn { flex-shrink: 0; }
 
 .vc-code-input {
   flex: 1;

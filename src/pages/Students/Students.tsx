@@ -19,6 +19,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { formatUSPhoneInput } from "../../lib/phone";
 import ContactPickButton, { type ContactFill } from "../../components/ContactPickButton/ContactPickButton";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { showError, showWarning } from "../../lib/notify";
@@ -780,16 +781,6 @@ function Students() {
     if (contact.email) setParentEmail(contact.email);
   }
 
-  function formatUSPhoneInput(value: string) {
-    const digits = value.replace(/\D/g, "").slice(0, 10);
-
-    if (digits.length <= 3) return digits;
-    if (digits.length <= 6) {
-      return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
-    }
-
-    return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
-  }
 
   const activeStudents = students.filter(
     (link: any) => link.students?.active !== false

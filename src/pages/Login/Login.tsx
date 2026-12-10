@@ -1,9 +1,11 @@
 import { appFieldProps } from "../../lib/native";
-import { useState} from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { FaEye, FaEyeSlash, FaCheckCircle } from "react-icons/fa";
 import "./Login.css"
+import { takeAccountDeletedNotice } from "../../lib/accountGone";
+import { showInfo } from "../../lib/notify";
 
 function Login() {
     const navigate = useNavigate();
@@ -15,6 +17,13 @@ function Login() {
     const [message, setMessage] = useState("");
 
     const [showPassword, setShowPassword] = useState(false);
+
+    // Sent here because the account was deleted on another device.
+    useEffect(() => {
+        if (takeAccountDeletedNotice()) {
+            showInfo("This account was deleted, so this device has been signed out.", "Account deleted");
+        }
+    }, []);
 
     async function handleLogin(e:React.FormEvent<HTMLFormElement>) {
         e.preventDefault();

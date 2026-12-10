@@ -128,6 +128,9 @@ export class FakeSupabase {
   internalErrors: string[] = [];
 
   user: Row;
+  // The account was deleted on another device: the sign-in server no longer
+  // knows the user (its token still works for table reads until it expires).
+  userDeleted = false;
 
   constructor(user: Row, seed: Record<string, Row[]> = {}) {
     this.user = user;
@@ -187,7 +190,10 @@ export class FakeSupabase {
   }
 
   private auth(path: string, method: string, json: (s: number, b: unknown) => Promise<void>) {
-    if (path === "/auth/v1/user" && method === "GET") return json(200, this.user);
+    if (path === "/auth/v1/user" && method === "GET") {
+      if (this.userDeleted) return json(403, { code: 403, error_code: "user_not_found", msg: "User from sub claim in JWT does not exist" });
+      return json(200, this.user);
+    }
     if (path === "/auth/v1/logout") return json(204, undefined);
     if (path === "/auth/v1/token") return json(200, sessionFor(this.user));
     return json(200, {});

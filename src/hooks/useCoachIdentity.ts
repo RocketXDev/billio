@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../lib/supabaseClient";
 import { getSessionAllowOffline } from "../lib/offline";
+import { signOutIfAccountDeleted } from "../lib/accountGone";
 
 // "No rows" from .single() means there's no profile/coach yet; anything else
 // (a dropped connection) is thrown, so the last known identity stays on
@@ -18,7 +19,11 @@ async function fetchCoachIdentity() {
     .eq("user_id", user.id)
     .single();
   if (profileError && profileError.code !== NO_ROWS) throw profileError;
-  if (!profileData) return null;
+  if (!profileData) {
+    // Deleted on another device while this one stayed signed in.
+    await signOutIfAccountDeleted();
+    return null;
+  }
 
   const { data: coachData, error: coachError } = await supabase
     .from("coaches")

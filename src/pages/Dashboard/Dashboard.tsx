@@ -6,6 +6,7 @@ import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
 import { forgetAppStoreUser } from "../../lib/appStoreBilling";
 import { showError, showWarning } from "../../lib/notify";
+import { signOutIfAccountDeleted } from "../../lib/accountGone";
 import { findOrCreateStudentId } from "../../lib/students";
 import { normalizeVenmoHandle, normalizeZelleContact } from "../../lib/paymentOptions";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
@@ -402,6 +403,10 @@ function Dashboard() {
 
       let { data: profileData, error: profileError } = await loadProfile();
 
+      // No profile can also mean the account was deleted on another device
+      // while this one stayed signed in: sign out instead of recreating it.
+      if (!profileData && !profileError && (await signOutIfAccountDeleted())) return;
+
       if (!profileData && !profileError) {
         // ignoreDuplicates = ON CONFLICT DO NOTHING, so a second tab racing
         // to create the same profile can't overwrite it; re-read either way.
@@ -420,6 +425,7 @@ function Dashboard() {
       }
 
       if (profileError || !profileData) {
+        if (await signOutIfAccountDeleted()) return;
         console.log("Profile load error:", profileError);
         showError("load your account", profileError);
         setLoading(false);

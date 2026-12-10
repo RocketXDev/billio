@@ -86,6 +86,39 @@ test("A brand-new account still gets its profile created from the sign-up detail
   await app.page.locator("#visibleName").waitFor({ timeout: 5000 });
 });
 
+test("An account deleted on another device signs this one out instead of showing an error", async () => {
+  // Deleting removes the profile and the sign-in, but this device's token
+  // stays valid for up to an hour, so it still looked signed in.
+  const fake = seedWorld({ withProfile: false });
+  fake.userDeleted = true;
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await page.waitForURL("**/login", { timeout: 8000 });
+  await popup(page).waitFor();
+  assert.equal(await page.locator("#notice-title").innerText(), "Account deleted");
+  assert.equal(fake.rows("profiles").length, 0, "the deleted account was not recreated");
+  assert.equal(fake.rows("coaches").length, 0);
+  const signedIn = await page.evaluate(() => Object.keys(localStorage).some((k) => k.includes("auth-token") && localStorage.getItem(k)));
+  assert.equal(signedIn, false, "this device is signed out");
+});
+
+test("Offline, a missing account check never signs the device out", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await runClock(page);
+  await page.locator(".lessons-add-btn").first().waitFor();
+  fake.userDeleted = true; // even if the server would say so, offline it isn't asked
+  await page.context().setOffline(true);
+  const result = await page.evaluate(async () => {
+    const mod = await import("/src/lib/accountGone.ts");
+    return mod.signOutIfAccountDeleted();
+  });
+  await page.context().setOffline(false);
+  assert.equal(result, false);
+  assert.ok(page.url().endsWith("/lessons"));
+});
+
 // ── Invoices ────────────────────────────────────────────────────────────────
 
 test("Invoices opened right after the Dashboard still offers Combine for siblings", async () => {

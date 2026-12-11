@@ -92,10 +92,18 @@ export async function buyPro(coachId: string, offer: ProOffer): Promise<Purchase
   }
 }
 
-/** Whether RevenueCat says this Apple ID has Pro for this coach right now. */
+/**
+ * Whether this Apple ID has Pro for this coach right now. Apple answers
+ * "cancelled" when the Apple ID is already subscribed, and RevenueCat may
+ * still have that subscription on another Billio account (one deleted since,
+ * say). Sending this phone's purchases to RevenueCat first (no Apple prompt)
+ * moves it to this coach, as "Restore purchases" would: the coach tapped
+ * Subscribe, and the Apple ID already pays for Pro.
+ */
 async function hasProOnApple(coachId: string) {
   try {
     const { Purchases } = await ready(coachId);
+    await Purchases.syncPurchases().catch((error: unknown) => console.warn("Couldn't sync App Store purchases:", error));
     const { customerInfo } = await Purchases.getCustomerInfo();
     return Boolean(customerInfo.entitlements.active["pro"]);
   } catch {

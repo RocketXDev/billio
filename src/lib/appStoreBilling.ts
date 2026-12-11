@@ -14,6 +14,7 @@
 
 import { isNativeApp } from "./native";
 import { supabase } from "./supabaseClient";
+import { billingLog } from "./billingLog";
 
 const apiKey: string = import.meta.env.VITE_REVENUECAT_IOS_KEY ?? "";
 const purchasesModule = () => import("@revenuecat/purchases-capacitor");
@@ -32,8 +33,13 @@ async function ready(coachId: string) {
   if (configuredFor === coachId) return rc;
   const { Purchases } = rc;
   const { isConfigured } = await Purchases.isConfigured();
-  if (!isConfigured) await Purchases.configure({ apiKey, appUserID: coachId });
-  else await Purchases.logIn({ appUserID: coachId });
+  billingLog(isConfigured ? "RevenueCat: switching to this coach" : "RevenueCat: starting", { coachId });
+  if (!isConfigured) {
+    await Purchases.configure({ apiKey, appUserID: coachId });
+    // RevenueCat's own messages go into the Upgrade page's log (billingLog.ts).
+    await Purchases.setLogLevel({ level: rc.LOG_LEVEL.DEBUG }).catch(() => undefined);
+    await Purchases.setLogHandler((level, message) => billingLog(`[RC ${level}]`, message)).catch(() => undefined);
+  } else await Purchases.logIn({ appUserID: coachId });
   configuredFor = coachId;
   return rc;
 }
@@ -61,6 +67,7 @@ function describeTrial(intro: { price: number; periodNumberOfUnits?: number; per
 export async function loadProOffer(coachId: string, trialUsed: boolean): Promise<ProOffer | null> {
   const { Purchases } = await ready(coachId);
   const offerings = await Purchases.getOfferings();
+  billingLog("Offer: offerings loaded", { current: offerings.current?.identifier, all: Object.keys(offerings.all), trialUsed });
   const offering = (trialUsed ? offerings.all["no_trial"] : offerings.all["default"]) ?? offerings.current;
   const pkg = offering?.monthly ?? offering?.availablePackages[0];
   if (!pkg) return null;
@@ -83,12 +90,17 @@ export type PurchaseOutcome = "purchased" | "cancelled";
 export async function buyPro(coachId: string, offer: ProOffer): Promise<PurchaseOutcome> {
   const { Purchases } = await ready(coachId);
   try {
+    billingLog("Purchase: opening Apple's sheet", (offer.pkg as { identifier?: string })?.identifier);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await Purchases.purchasePackage({ aPackage: offer.pkg as any });
+    const result = await Purchases.purchasePackage({ aPackage: offer.pkg as any });
+    billingLog("Purchase: Apple finished", { pro: Boolean(result.customerInfo.entitlements.active["pro"]), product: result.productIdentifier });
     return "purchased";
   } catch (error) {
+    billingLog("Purchase: error", error);
     if (!isCancellation(error)) throw error;
-    return (await hasProOnApple(coachId)) ? "purchased" : "cancelled";
+    const active = await hasProOnApple(coachId);
+    billingLog(active ? "Purchase: cancelled, but Pro is active" : "Purchase: cancelled, no Pro");
+    return active ? "purchased" : "cancelled";
   }
 }
 
@@ -103,10 +115,13 @@ export async function buyPro(coachId: string, offer: ProOffer): Promise<Purchase
 async function hasProOnApple(coachId: string) {
   try {
     const { Purchases } = await ready(coachId);
-    await Purchases.syncPurchases().catch((error: unknown) => console.warn("Couldn't sync App Store purchases:", error));
+    billingLog("Sync: sending this phone's purchases to RevenueCat");
+    await Purchases.syncPurchases().catch((error: unknown) => billingLog("Sync: error", error));
     const { customerInfo } = await Purchases.getCustomerInfo();
+    billingLog("Sync: RevenueCat says", { active: Object.keys(customerInfo.entitlements.active), subscriptions: customerInfo.activeSubscriptions });
     return Boolean(customerInfo.entitlements.active["pro"]);
-  } catch {
+  } catch (error) {
+    billingLog("Sync: failed", error);
     return false;
   }
 }
@@ -120,14 +135,17 @@ async function hasProOnApple(coachId: string) {
  */
 export async function syncAppleSubscription(): Promise<boolean> {
   try {
+    billingLog("Server: asking Billio to switch on Pro");
     const { data, error } = await supabase.functions.invoke("sync-apple-subscription", { body: {} });
     if (error) {
-      console.warn("Couldn't sync the Apple subscription:", error);
+      const body = await (error as { context?: Response }).context?.text?.().catch(() => "");
+      billingLog("Server: error", { message: error.message, body });
       return false;
     }
+    billingLog("Server: answered", data);
     return data?.active === true;
   } catch (error) {
-    console.warn("Couldn't sync the Apple subscription:", error);
+    billingLog("Server: failed", error);
     return false;
   }
 }
@@ -165,8 +183,15 @@ export async function buyHourPack(coachId: string, offer: HourPackOffer): Promis
 /** "Restore Purchases": re-links an existing Apple subscription to this coach. */
 export async function restoreApplePurchases(coachId: string) {
   const { Purchases } = await ready(coachId);
-  const { customerInfo } = await Purchases.restorePurchases();
-  return Boolean(customerInfo.entitlements.active["pro"]);
+  billingLog("Restore: asking Apple");
+  try {
+    const { customerInfo } = await Purchases.restorePurchases();
+    billingLog("Restore: RevenueCat says", { active: Object.keys(customerInfo.entitlements.active), subscriptions: customerInfo.activeSubscriptions });
+    return Boolean(customerInfo.entitlements.active["pro"]);
+  } catch (error) {
+    billingLog("Restore: error", error);
+    throw error;
+  }
 }
 
 /** Apple's own subscription screen (change or cancel). */

@@ -536,3 +536,39 @@
   display: block;
   box-shadow: none;
 }
+
+/* App Store app: code version + purchase log (PurchaseLog in Upgrade.tsx). */
+.up-purchase-log {
+  margin: 4px auto 24px;
+  text-align: center;
+}
+
+.up-version {
+  width: auto;
+  height: auto;
+  margin: 0 auto;
+  padding: 6px 10px;
+  background: transparent;
+  border: none;
+  color: var(--secondary-text);
+  opacity: 0.6;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.up-log-text {
+  margin: 8px 0 0;
+  padding: 10px;
+  max-height: 320px;
+  overflow: auto;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 10px;
+  font-size: 10px;
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+  -webkit-user-select: text;
+}

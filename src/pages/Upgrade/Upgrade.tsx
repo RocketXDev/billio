@@ -18,7 +18,6 @@ import {
   syncAppleSubscription,
   type ProOffer,
 } from "../../lib/appStoreBilling";
-import { billingLog, runningCodeTime, useBillingLog } from "../../lib/billingLog";
 import {
   FaCrown,
   FaCheck,
@@ -185,8 +184,7 @@ function Upgrade() {
       await syncAppleSubscription();
       for (let attempt = 0; attempt < 15; attempt++) {
         if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
-        const { data, error } = await supabase.from("coaches").select("plan").eq("id", coachId).maybeSingle();
-        billingLog(`Waiting for Pro (${attempt + 1}/15)`, error ?? data?.plan);
+        const { data } = await supabase.from("coaches").select("plan").eq("id", coachId).maybeSingle();
         if (data?.plan === "pro") {
           haptic("success");
           await queryClient.invalidateQueries({ queryKey: ["coach-identity"] });
@@ -527,10 +525,6 @@ function Upgrade() {
           </div>
         )}
 
-        {/* App Store app: which code this phone runs, and (tap) the purchase
-            log, for sorting out a purchase problem (lib/billingLog.ts). */}
-        {isNativeApp && <PurchaseLog />}
-
         {/* CTA */}
         {!isPro && !isNativeApp && (
           <div className="up-cta">
@@ -670,27 +664,3 @@ function Upgrade() {
 }
 
 export default Upgrade;
-
-function PurchaseLog() {
-  const [open, setOpen] = useState(false);
-  const log = useBillingLog();
-  return (
-    <div className="up-purchase-log">
-      <button type="button" className="up-version" onClick={() => setOpen((value) => !value)}>
-        Version {runningCodeTime()}
-      </button>
-      {open && (
-        <>
-          <pre className="up-log-text">{log || "Nothing yet. Tap Start free trial or Restore purchases, then come back here."}</pre>
-          <button
-            type="button"
-            className="up-restore-btn"
-            onClick={() => navigator.clipboard?.writeText(log).then(() => billingLog("Log copied"), () => undefined)}
-          >
-            Copy log
-          </button>
-        </>
-      )}
-    </div>
-  );
-}

@@ -4,6 +4,7 @@
 // so the caller can upload it to Storage, rather than triggering a download.
 
 import { hasPaymentOptions, paypalPayUrl, venmoPayUrl, type PaymentDetails } from "./paymentOptions";
+import { startPdfPages } from "./pdfPages";
 
 type InvoiceLessonRow = {
   lesson_date: string;
@@ -72,15 +73,14 @@ function formatTime(timeStr: string) {
 export async function generateInvoicePdf(args: GenerateInvoicePdfArgs): Promise<Blob> {
   const { businessName, accentColor, logoUrl, footerNote, studentName, invoiceNumber, issueDate, dueDate, lessons, total, payment } = args;
 
-  const { default: jsPDF } = await import("jspdf");
+  const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "pt", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();
   const margin = 48;
   let y = margin;
 
   const rgb = hexToRgb(accentColor);
-  doc.setFillColor(rgb.r, rgb.g, rgb.b);
-  doc.rect(0, 0, pageW, 10, "F");
+  const pages = startPdfPages(doc, { margin, accent: rgb, invoiceNumber, footerNote });
 
   if (logoUrl) {
     try {
@@ -130,27 +130,32 @@ export async function generateInvoicePdf(args: GenerateInvoicePdfArgs): Promise<
   y += 16;
   y += 16;
 
-  // table header — Date / Time / Duration / Rate / Amount
-  doc.setFillColor(rgb.r, rgb.g, rgb.b);
-  doc.setTextColor(255, 255, 255);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10);
-  doc.rect(margin, y, pageW - margin * 2, 24, "F");
-  doc.text("Date", margin + 10, y + 16);
-  doc.text("Time", pageW - margin - 260, y + 16, { align: "right" });
-  doc.text("Duration", pageW - margin - 180, y + 16, { align: "right" });
-  doc.text("Rate", pageW - margin - 95, y + 16, { align: "right" });
-  doc.text("Amount", pageW - margin - 10, y + 16, { align: "right" });
-  y += 24;
+  // table header — Date / Time / Duration / Rate / Amount, repeated at the top
+  // of every page the table runs onto
+  function tableHeader(top: number) {
+    doc.setFillColor(rgb.r, rgb.g, rgb.b);
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(10);
+    doc.rect(margin, top, pageW - margin * 2, 24, "F");
+    doc.text("Date", margin + 10, top + 16);
+    doc.text("Time", pageW - margin - 260, top + 16, { align: "right" });
+    doc.text("Duration", pageW - margin - 180, top + 16, { align: "right" });
+    doc.text("Rate", pageW - margin - 95, top + 16, { align: "right" });
+    doc.text("Amount", pageW - margin - 10, top + 16, { align: "right" });
+    return top + 24;
+  }
+  y = tableHeader(y);
 
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(15, 23, 42);
   lessons.forEach((lesson, i) => {
+    y = pages.room(y, 22, tableHeader);
     if (i % 2 === 1) {
       doc.setFillColor(245, 246, 248);
       doc.rect(margin, y, pageW - margin * 2, 22, "F");
     }
+    doc.setFont("helvetica", "normal");
     doc.setFontSize(10);
+    doc.setTextColor(15, 23, 42);
     doc.text(formatDate(lesson.lesson_date), margin + 10, y + 15);
     doc.text(formatTime(lesson.start_time), pageW - margin - 260, y + 15, { align: "right" });
     doc.text(`${lesson.duration_minutes} min`, pageW - margin - 180, y + 15, { align: "right" });
@@ -160,12 +165,13 @@ export async function generateInvoicePdf(args: GenerateInvoicePdfArgs): Promise<
   });
 
   // total
-  y += 10;
+  y = pages.room(y + 10, 28);
   doc.setDrawColor(229, 231, 235);
   doc.line(pageW - margin - 200, y, pageW - margin, y);
   y += 22;
   doc.setFont("helvetica", "bold");
   doc.setFontSize(13);
+  doc.setTextColor(15, 23, 42);
   doc.text("Total", pageW - margin - 120, y, { align: "right" });
   doc.setTextColor(rgb.r, rgb.g, rgb.b);
   doc.text(money(total), pageW - margin - 10, y, { align: "right" });
@@ -194,13 +200,7 @@ export async function generateInvoicePdf(args: GenerateInvoicePdfArgs): Promise<
     }
 
     const boxH = 30 + lines.length * 18 + 4;
-    const pageH = doc.internal.pageSize.getHeight();
-    y += 30;
-    // Keep clear of the footer note at the bottom of the page.
-    if (y + boxH > pageH - margin - 24) {
-      doc.addPage();
-      y = margin;
-    }
+    y = pages.room(y + 30, boxH);
 
     doc.setFillColor(248, 250, 252);
     doc.setDrawColor(226, 232, 240);
@@ -223,17 +223,10 @@ export async function generateInvoicePdf(args: GenerateInvoicePdfArgs): Promise<
       else doc.text(line.value, margin + 70, lineY);
       lineY += 18;
     }
+    y += boxH;
   }
 
-  if (footerNote) {
-    doc.setFontSize(9);
-    doc.setTextColor(148, 163, 184);
-    doc.text(
-      doc.splitTextToSize(footerNote, pageW - margin * 2),
-      margin,
-      doc.internal.pageSize.getHeight() - margin
-    );
-  }
+  pages.finish(y);
 
   return doc.output("blob");
 }

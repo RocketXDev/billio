@@ -3,6 +3,7 @@
 
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { Page } from "playwright";
 import { openApp, seedWorld, startHarness, stopHarness, TODAY, type AppSession } from "./harness.ts";
 
@@ -931,6 +932,41 @@ test("Deleting a saved PDF invoice asks with Billio's confirm dialog", async () 
   await del.click();
   await popup(page).getByRole("button", { name: "Delete" }).click();
   await waitFor(() => fake.rows("event_invoices").length === 0, "draft deleted after confirming");
+});
+
+test("A PDF invoice too long for one page keeps everything on further pages", async () => {
+  const fake = seedWorld();
+  fake.db.event_invoices[0] = {
+    ...fake.db.event_invoices[0],
+    line_items: Array.from({ length: 40 }, (_, i) => ({
+      id: `i${i}`, category: "service", qty: 1, unit_amount: 100 + i,
+      label: i === 3 ? "Choreography, music editing and costume fittings for the long program, ending with LASTWORD" : `Service ${i}`,
+    })),
+    travel_line_items: Array.from({ length: 12 }, (_, i) => ({ id: `t${i}`, category: "travel", qty: 1, unit_amount: 500 + i, label: `Travel ${i}` })),
+    notes: Array.from({ length: 60 }, (_, i) => `Note ${i}.`).join("\n"),
+  };
+  fake.db.invoice_brand_settings = [{
+    user_id: "user-1", business_name: "Edge Skating", accent_color: "#3b33d9", contact_email: "coach@example.com",
+    contact_phone: "(555) 010-2000", address: "100 Very Long Rink Road, Building 7, Suite 1200, Colorado Springs, Colorado 80903",
+    footer_note: "Payment due within 14 days. Thank you!",
+  }];
+  app = await openApp(fake, "/pdf-invoice");
+  const { page } = app;
+  await page.getByText("Saved invoices").click();
+  await page.getByText("Spring Show").first().click();
+  const download = page.waitForEvent("download");
+  await page.locator(".pdfinv-generate").click();
+  const saved = await download;
+  if (process.env.KEEP_PDF) await saved.saveAs(process.env.KEEP_PDF);
+
+  const pdf = readFileSync(await saved.path(), "latin1");
+  assert.ok((pdf.match(/\/Type \/Page\b/g) ?? []).length >= 3, "several pages");
+  const has = (text: string) => assert.ok(pdf.includes(`(${text}) Tj`), `"${text}" is on the PDF`);
+  for (let i = 0; i < 40; i++) if (i !== 3) has(`Service ${i}`);
+  for (let i = 0; i < 12; i++) has(`Travel ${i}`);
+  for (let i = 0; i < 60; i++) has(`Note ${i}.`);
+  assert.match(pdf, /LASTWORD\) Tj/, "a long description isn't cut off");
+  for (const [, y] of pdf.matchAll(/[\d.-]+ ([\d.-]+) Td/g)) assert.ok(Number(y) > 15, `text drawn off the page at ${y}`);
 });
 
 // ── Lessons date-range loading ──────────────────────────────────────────────

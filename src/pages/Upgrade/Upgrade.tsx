@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
-import { showError, showErrorMessage } from "../../lib/notify";
+import { showError, showErrorMessage, showInfo } from "../../lib/notify";
 import { usePlan } from "../../hooks/usePlan";
 import { applyReferralRewards } from "../../hooks/useReferrals";
 import { REFERRALS_PER_REWARD } from "../../lib/referral";
@@ -205,7 +205,15 @@ function Upgrade() {
     setApplePurchasing(true);
     try {
       const outcome = await buyPro(coachId, appleOffer);
-      if (outcome === "cancelled") return;
+      if (outcome === "cancelled") {
+        // Apple also reports "cancelled" when its sign-in fails (iOS 27 test
+        // purchases), so say so instead of looking like nothing happened.
+        showInfo(
+          "If you didn't cancel it, try again in a moment, or tap Restore purchases if you've subscribed before.",
+          "The purchase didn't go through",
+        );
+        return;
+      }
       if (!(await waitForPro())) {
         showErrorMessage(
           "Your purchase went through",

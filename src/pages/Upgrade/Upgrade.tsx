@@ -15,6 +15,7 @@ import {
   loadProOffer,
   openAppleSubscriptions,
   restoreApplePurchases,
+  syncAppleSubscription,
   type ProOffer,
 } from "../../lib/appStoreBilling";
 import {
@@ -174,13 +175,15 @@ function Upgrade() {
     };
   }, [coachId, isPro, trialLoading, trialUsed]);
 
-  // After an Apple purchase, RevenueCat tells the server (revenuecat-webhook),
-  // which switches the coach to Pro. Check back for a little while.
+  // After an Apple purchase or restore: the server asks RevenueCat and
+  // switches Pro on (sync-apple-subscription); RevenueCat's webhook does it
+  // too, a little later. Check back for a little while.
   async function waitForPro() {
     setAppleActivating(true);
     try {
+      await syncAppleSubscription();
       for (let attempt = 0; attempt < 15; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 1500));
         const { data } = await supabase.from("coaches").select("plan").eq("id", coachId).maybeSingle();
         if (data?.plan === "pro") {
           haptic("success");

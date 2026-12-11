@@ -13,6 +13,7 @@
 // plugins answer `.then`, which makes JavaScript treat them as promises.
 
 import { isNativeApp } from "./native";
+import { supabase } from "./supabaseClient";
 
 const apiKey: string = import.meta.env.VITE_REVENUECAT_IOS_KEY ?? "";
 const purchasesModule = () => import("@revenuecat/purchases-capacitor");
@@ -73,7 +74,12 @@ export async function loadProOffer(coachId: string, trialUsed: boolean): Promise
 
 export type PurchaseOutcome = "purchased" | "cancelled";
 
-/** Shows Apple's purchase sheet. Throws on real errors; cancelling isn't one. */
+/**
+ * Shows Apple's purchase sheet. Throws on real errors; cancelling isn't one.
+ * A "cancel" still counts as bought when Pro is in fact active: Apple can
+ * report one when the Apple ID already has the subscription, or when its
+ * sign-in prompt interrupted the purchase.
+ */
 export async function buyPro(coachId: string, offer: ProOffer): Promise<PurchaseOutcome> {
   const { Purchases } = await ready(coachId);
   try {
@@ -81,8 +87,40 @@ export async function buyPro(coachId: string, offer: ProOffer): Promise<Purchase
     await Purchases.purchasePackage({ aPackage: offer.pkg as any });
     return "purchased";
   } catch (error) {
-    if (isCancellation(error)) return "cancelled";
-    throw error;
+    if (!isCancellation(error)) throw error;
+    return (await hasProOnApple(coachId)) ? "purchased" : "cancelled";
+  }
+}
+
+/** Whether RevenueCat says this Apple ID has Pro for this coach right now. */
+async function hasProOnApple(coachId: string) {
+  try {
+    const { Purchases } = await ready(coachId);
+    const { customerInfo } = await Purchases.getCustomerInfo();
+    return Boolean(customerInfo.entitlements.active["pro"]);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * After a purchase or restore: the server asks RevenueCat and switches Pro on
+ * now (sync-apple-subscription), rather than waiting for the webhook — which
+ * never turns Pro on for a subscription moved here from another account.
+ * Returns false (and changes nothing) if that didn't work; the caller still
+ * waits for the webhook.
+ */
+export async function syncAppleSubscription(): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.functions.invoke("sync-apple-subscription", { body: {} });
+    if (error) {
+      console.warn("Couldn't sync the Apple subscription:", error);
+      return false;
+    }
+    return data?.active === true;
+  } catch (error) {
+    console.warn("Couldn't sync the Apple subscription:", error);
+    return false;
   }
 }
 

@@ -386,8 +386,8 @@ test("Students: on Android Chrome a parent's details fill in from contacts", asy
 // ── Import lessons from a spreadsheet ───────────────────────────────────────
 
 async function openLessonImport(page: Page) {
-  await openAddLessonForm(page);
-  await page.getByRole("button", { name: "Import from a spreadsheet" }).click();
+  // The import icon in the Lessons header.
+  await page.locator(".lessons-import-btn").click();
   await page.getByRole("dialog", { name: "Import lessons" }).waitFor();
 }
 

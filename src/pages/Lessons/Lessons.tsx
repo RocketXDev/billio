@@ -2060,6 +2060,15 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                         <FaBell />
                       </button>
                       <button
+                        type="button"
+                        className="lessons-import-btn"
+                        title="Import from a spreadsheet"
+                        aria-label="Import from a spreadsheet"
+                        onClick={() => setShowImportLessons(true)}
+                      >
+                        <FaFileImport />
+                      </button>
+                      <button
                           type="button"
                           className="lessons-add-btn"
                           data-tour="lessons-add"
@@ -2754,14 +2763,6 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   : `Save ${term.singular}`}
               </button>
             </form>
-
-            <button
-              type="button"
-              className="li-open-btn"
-              onClick={() => { closeAddLesson(); setShowImportLessons(true); }}
-            >
-              <FaFileImport /> Import from a spreadsheet
-            </button>
           </div>
         </div>
       )}

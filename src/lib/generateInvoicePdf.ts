@@ -62,8 +62,8 @@ function formatDate(dateStr: string) {
   });
 }
 
-function formatTime(timeStr: string) {
-  if (!timeStr) return "";
+function formatTime(timeStr: string | null) {
+  if (!timeStr) return "Any time";
   const [h, m] = timeStr.slice(0, 5).split(":").map(Number);
   const period = h >= 12 ? "PM" : "AM";
   const displayHours = h % 12 === 0 ? 12 : h % 12;

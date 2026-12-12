@@ -55,7 +55,8 @@ function fetchLessonsBetween(coachId: string, from: string, to: string) {
       .gte("lesson_date", from)
       .lte("lesson_date", to)
       .order("lesson_date", { ascending: true })
-      .order("start_time", { ascending: true })
+      // "Any time" lessons (no start_time) first in their day.
+      .order("start_time", { ascending: true, nullsFirst: true })
       .order("id", { ascending: true })
       .range(rangeFrom, rangeTo)
   );

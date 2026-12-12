@@ -22,6 +22,7 @@ import {
 import { IoShareOutline } from "react-icons/io5";
 import { groupInvoiceArchive } from "../../lib/invoiceArchive";
 import { supabase } from "../../lib/supabaseClient";
+import { ANY_TIME } from "../../lib/lessonTime";
 import { showError } from "../../lib/notify";
 import { haptic, isNativeApp, shareText } from "../../lib/native";
 import { invoiceStatusFromLessons } from "../../lib/invoiceSync";
@@ -283,7 +284,7 @@ function Invoices() {
   }
 
   function formatTime(time?: string | null) {
-    if (!time) return "";
+    if (!time) return ANY_TIME;
 
     const [hoursStr, minutesStr] = time.split(":");
     const hours = Number(hoursStr);

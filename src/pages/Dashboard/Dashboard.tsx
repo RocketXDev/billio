@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import { ANY_TIME, compareLessonTimes } from "../../lib/lessonTime";
 import { formatUSPhoneInput } from "../../lib/phone";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
 import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
@@ -26,6 +27,7 @@ import {
   FaTrash,
   FaLock,
   FaRedoAlt,
+  FaRegClock,
   FaGripVertical,
 } from "react-icons/fa";
 import { Link, useNavigate, useLocation } from "react-router-dom";
@@ -191,6 +193,8 @@ function Dashboard() {
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [lessonDate, setLessonDate] = useState("");
   const [startTime, setStartTime] = useState("");
+  // "Any time" lesson: a date and a student, no time yet (lib/lessonTime.ts).
+  const [noSetTime, setNoSetTime] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [lessonType, setLessonType] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
@@ -820,7 +824,7 @@ function Dashboard() {
   }
 
   function formatTime(time: string) {
-    if (!time) return "";
+    if (!time) return ANY_TIME;
 
     const [hourString, minuteString] = time.split(":");
     const date = new Date();
@@ -948,7 +952,7 @@ function Dashboard() {
           coach_id: coachId,
           student_id: finalStudentId,
           lesson_date: lessonDate,
-          start_time: startTime,
+          start_time: noSetTime ? null : startTime,
           duration_minutes: Number(durationMinutes),
           lesson_type: lessonType || null,
           hourly_rate: Number(hourlyRate),
@@ -970,6 +974,7 @@ function Dashboard() {
       setSelectedStudentId(null);
       setLessonDate("");
       setStartTime("");
+    setNoSetTime(false);
       setDurationMinutes(String(settings.defaultLessonDuration));
       setLessonType("");
       setHourlyRate("");
@@ -991,6 +996,7 @@ function Dashboard() {
     setStudentName(lesson.students?.student_name || lesson.student_name || "");
     setLessonDate(lesson.lesson_date || "");
     setStartTime(lesson.start_time?.slice(0, 5) || "");
+    setNoSetTime(!lesson.start_time && !lesson.is_recurring && !lesson.group_lesson_id);
     setDurationMinutes(String(lesson.duration_minutes || "30"));
     setLessonType(lesson.lesson_type || "");
     setHourlyRate(String(lesson.hourly_rate || ""));
@@ -1007,6 +1013,7 @@ function Dashboard() {
     setSelectedStudentId(null);
     setLessonDate("");
     setStartTime("");
+    setNoSetTime(false);
     setDurationMinutes(String(settings.defaultLessonDuration));
     setLessonType("");
     setHourlyRate("");
@@ -1030,7 +1037,7 @@ function Dashboard() {
         .from("lessons")
         .update({
           lesson_date: lessonDate,
-          start_time: startTime,
+          start_time: noSetTime ? null : startTime,
           duration_minutes: Number(durationMinutes),
           lesson_type: lessonType || null,
           hourly_rate: Number(hourlyRate),
@@ -1112,12 +1119,7 @@ function Dashboard() {
 
   const upcomingTodayLessons = todayLessons
   .filter((lesson) => getLessonStatus(lesson) === "upcoming")
-  .sort((a, b) => {
-    const dateA = new Date(`${a.lesson_date}T${a.start_time}`);
-    const dateB = new Date(`${b.lesson_date}T${b.start_time}`);
-
-    return dateA.getTime() - dateB.getTime();
-  });
+  .sort(compareLessonTimes);
 
   const todayEarnings = todayLessons.reduce(
     (total, lesson) => total + Number(lesson.rate || 0),
@@ -1233,6 +1235,7 @@ function Dashboard() {
     setSelectedStudentId(null);
     setLessonDate("");
     setStartTime("");
+    setNoSetTime(false);
     setDurationMinutes(String(settings.defaultLessonDuration));
     setLessonType("");
     setHourlyRate("");
@@ -1333,17 +1336,7 @@ function Dashboard() {
 
       {todayLessons
         .filter((lesson) => getLessonStatus(lesson) === "upcoming")
-        .sort((a, b) => {
-          const dateA = new Date(
-            `${a.lesson_date}T${a.start_time}`
-          );
-
-          const dateB = new Date(
-            `${b.lesson_date}T${b.start_time}`
-          );
-
-          return dateA.getTime() - dateB.getTime();
-        }).length === 0 ? (
+        .sort(compareLessonTimes).length === 0 ? (
         <p className="empty-lessons">
           No upcoming {term.lowerPlural} for today.
         </p>
@@ -1353,17 +1346,7 @@ function Dashboard() {
             .filter(
               (lesson) => getLessonStatus(lesson) === "upcoming"
             )
-            .sort((a, b) => {
-              const dateA = new Date(
-                `${a.lesson_date}T${a.start_time}`
-              );
-
-              const dateB = new Date(
-                `${b.lesson_date}T${b.start_time}`
-              );
-
-              return dateA.getTime() - dateB.getTime();
-            })
+            .sort(compareLessonTimes)
             .map((lesson, index, array) => {
               const lessonStart = new Date(
                 `${lesson.lesson_date}T${lesson.start_time}`
@@ -1389,6 +1372,8 @@ function Dashboard() {
               } else {
                 timeUntil = `In ${minutes} min`;
               }
+              // "Any time" lesson: no countdown.
+              if (!lesson.start_time) timeUntil = "Today";
 
               return (
                 <div
@@ -2086,6 +2071,26 @@ function Dashboard() {
                 />
               </div>
 
+              {!isRecurring && (
+                <div className="lesson-recurring-toggle-row">
+                  <div className="lesson-recurring-toggle-label">
+                    <FaRegClock className="lesson-recurring-icon" />
+                    <span>No set time</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
+                    onClick={() => { setNoSetTime((on) => !on); setIsRecurring(false); }}
+                    aria-label="No set time"
+                    aria-pressed={noSetTime}
+                    data-testid="no-set-time"
+                  >
+                    <span className="lesson-recurring-toggle-knob" />
+                  </button>
+                </div>
+              )}
+
+              {!noSetTime && (
               <div className="input-block">
                 <label>Start Time</label>
                 <input
@@ -2095,6 +2100,7 @@ function Dashboard() {
                   required
                 />
               </div>
+              )}
 
               <div className="input-block">
                 <label>Duration</label>
@@ -2168,6 +2174,7 @@ function Dashboard() {
                 />
               </div>
 
+              {!noSetTime && (
               <div className="lesson-recurring-toggle-row">
                 <div className="lesson-recurring-toggle-label">
                   <FaRedoAlt className="lesson-recurring-icon" />
@@ -2181,6 +2188,7 @@ function Dashboard() {
                   <span className="lesson-recurring-toggle-knob" />
                 </button>
               </div>
+              )}
 
               {isRecurring && (
                 <>
@@ -2279,6 +2287,26 @@ function Dashboard() {
                 />
               </div>
 
+              {editingLesson && !editingLesson.is_recurring && !editingLesson.group_lesson_id && (
+                <div className="lesson-recurring-toggle-row">
+                  <div className="lesson-recurring-toggle-label">
+                    <FaRegClock className="lesson-recurring-icon" />
+                    <span>No set time</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
+                    onClick={() => { setNoSetTime((on) => !on); setIsRecurring(false); }}
+                    aria-label="No set time"
+                    aria-pressed={noSetTime}
+                    data-testid="edit-no-set-time"
+                  >
+                    <span className="lesson-recurring-toggle-knob" />
+                  </button>
+                </div>
+              )}
+
+              {!noSetTime && (
               <div className="input-block">
                 <label>Start Time</label>
                 <input
@@ -2288,6 +2316,7 @@ function Dashboard() {
                   required
                 />
               </div>
+              )}
 
               <div className="input-block">
                 <label>Duration</label>

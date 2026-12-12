@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FaHome,
+  FaRegClock,
   FaFileInvoiceDollar,
   FaEllipsisH,
   FaUsers,
@@ -26,6 +27,7 @@ import { showError, showErrorMessage, showInfo, showWarning } from "../../lib/no
 import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
+import { ANY_TIME, compareLessonTimes } from "../../lib/lessonTime";
 import ImportLessons from "./ImportLessons";
 import { createLessonRoom, joinLink, sendVideoInvite, virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 import { rememberSkippedDate, seriesOccurrences, seriesSlotOf, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
@@ -148,6 +150,8 @@ function Lessons() {
   const [studentName, setStudentName] = useState("");
   const [lessonDate, setLessonDate] = useState("");
   const [startTime, setStartTime] = useState("");
+  // "Any time" lesson: a date and a student, no time yet (lib/lessonTime.ts).
+  const [noSetTime, setNoSetTime] = useState(false);
   const [durationMinutes, setDurationMinutes] = useState("30");
   const [lessonType, setLessonType] = useState("");
   const [hourlyRate, setHourlyRate] = useState("");
@@ -615,6 +619,7 @@ function Lessons() {
         setSelectedStudentId(null);
         setLessonDate("");
         setStartTime("");
+    setNoSetTime(false);
         setDurationMinutes(String(settings.defaultLessonDuration));
         setLessonType("");
         setHourlyRate("");
@@ -737,7 +742,7 @@ function Lessons() {
             coach_id: coachId,
             student_id: finalStudentId,
             lesson_date: lessonDate,
-            start_time: startTime,
+            start_time: noSetTime ? null : startTime,
             duration_minutes: Number(durationMinutes),
             lesson_type: lessonType || null,
             hourly_rate: Number(hourlyRate),
@@ -770,6 +775,7 @@ function Lessons() {
       setSelectedStudentId(null);
       setLessonDate("");
       setStartTime("");
+    setNoSetTime(false);
       setDurationMinutes(String(settings.defaultLessonDuration));
       setLessonType("");
       setHourlyRate("");
@@ -797,7 +803,7 @@ function Lessons() {
   }
 
   function formatTime(time: string) {
-    if (!time) return "";
+    if (!time) return ANY_TIME;
 
     const [hourString, minuteString] = time.split(":");
     const date = new Date();
@@ -815,6 +821,7 @@ function Lessons() {
     setStudentName(lesson.students?.student_name || lesson.student_name || "");
     setLessonDate(lesson.lesson_date || "");
     setStartTime(lesson.start_time?.slice(0, 5) || "");
+    setNoSetTime(!lesson.start_time && !lesson.is_recurring && !lesson.group_lesson_id);
     setDurationMinutes(String(lesson.duration_minutes || "30"));
     setLessonType(lesson.lesson_type || "");
     setHourlyRate(String(lesson.hourly_rate || ""));
@@ -852,6 +859,7 @@ function Lessons() {
     setStudentName("");
     setLessonDate("");
     setStartTime("");
+    setNoSetTime(false);
     setDurationMinutes(String(settings.defaultLessonDuration));
     setLessonType("");
     setHourlyRate("");
@@ -1106,7 +1114,7 @@ function Lessons() {
         .from("lessons")
         .update({
           lesson_date: lessonDate,
-          start_time: startTime,
+          start_time: noSetTime ? null : startTime,
           duration_minutes: Number(durationMinutes),
           lesson_type: lessonType || null,
           hourly_rate: Number(hourlyRate),
@@ -1655,6 +1663,7 @@ function Lessons() {
     setSelectedStudentId(null);
     setLessonDate("");
     setStartTime("");
+    setNoSetTime(false);
     setDurationMinutes(String(settings.defaultLessonDuration));
     setLessonType("");
     setHourlyRate("");
@@ -1721,9 +1730,11 @@ const calendarMonthDays = getCalendarMonthDays();
 
 const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-  const selectedCalendarLessons = lessons.filter(
-    (lesson) => lesson.lesson_date === selectedCalendarDate
-  );
+  // "Any time" lessons first, then by time (also right after adding or
+  // editing one, before the list is loaded again).
+  const selectedCalendarLessons = lessons
+    .filter((lesson) => lesson.lesson_date === selectedCalendarDate)
+    .sort(compareLessonTimes);
 
   const selectedCalendarEvents = events.filter(
     (ev) => selectedCalendarDate >= ev.start_date && selectedCalendarDate <= ev.end_date
@@ -2340,6 +2351,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
             </div>
 
             <form onSubmit={handleCreateLesson} autoComplete="off" className="add-lesson-form">
+              {!noSetTime && (
               <div className="lesson-recurring-toggle-row">
                 <div className="lesson-recurring-toggle-label">
                   <FaUsers className="lesson-recurring-icon" />
@@ -2353,6 +2365,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   <span className="lesson-recurring-toggle-knob" />
                 </button>
               </div>
+              )}
 
               {isGroup && (
                 <div className="input-block">
@@ -2491,17 +2504,47 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 />
               </div>
 
-              <div className="input-block">
-                <label htmlFor="startTime">Start Time</label>
-                <input
-                  id="startTime"
-                  type="time"
-                  placeholder={`${term.singular} Time`}
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  required
-                />
+              {/* "Any time": one-off lessons only (not group or recurring). */}
+              {!isGroup && !isRecurring && (
+                <div className="lesson-recurring-toggle-row">
+                <div className="lesson-recurring-toggle-label">
+                  <FaRegClock className="lesson-recurring-icon" />
+                  <span>No set time</span>
+                </div>
+                <button
+                  type="button"
+                  className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
+                  onClick={() => {
+                    setNoSetTime((on) => !on);
+                    setIsVideo(false);
+                    setIsRecurring(false);
+                  }}
+                  aria-label="No set time"
+                  aria-pressed={noSetTime}
+                  data-testid="no-set-time"
+                >
+                  <span className="lesson-recurring-toggle-knob" />
+                </button>
               </div>
+              )}
+
+              {noSetTime ? (
+                <p className="lesson-no-time-hint">
+                  Shows as "Any time" at the top of the day. Add the time later, or time the {term.lower} when it starts.
+                </p>
+              ) : (
+                <div className="input-block">
+                  <label htmlFor="startTime">Start Time</label>
+                  <input
+                    id="startTime"
+                    type="time"
+                    placeholder={`${term.singular} Time`}
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
 
               <div className="input-block">
                 <label htmlFor="durationMinutes">Duration</label>
@@ -2607,7 +2650,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 />
               </div>
 
-              {videoEnabled && !isGroup && (
+              {videoEnabled && !isGroup && !noSetTime && (
                 <div className="lesson-recurring-toggle-row">
                   <div className="lesson-recurring-toggle-label">
                     <FaVideo className="lesson-recurring-icon" />
@@ -2625,6 +2668,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 </div>
               )}
 
+              {!noSetTime && (
               <div className="lesson-recurring-toggle-row">
                 <div className="lesson-recurring-toggle-label">
                   <FaRedoAlt className="lesson-recurring-icon" />
@@ -2638,6 +2682,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   <span className="lesson-recurring-toggle-knob" />
                 </button>
               </div>
+              )}
 
               {isRecurring && (
                 <>
@@ -2883,16 +2928,42 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 </div>
               )}
 
-              <div className="input-block">
-                <label htmlFor="editStartTime">Start Time</label>
-                <input
-                  id="editStartTime"
-                  type="time"
-                  value={startTime}
-                  onChange={(e) => setStartTime(e.target.value)}
-                  required
-                />
+              {/* "Any time": one-off lessons only (not group or recurring). */}
+              {!editSeriesMode && !editingLesson.is_recurring && !editingLesson.group_lesson_id && !isRecurring && (
+                <div className="lesson-recurring-toggle-row">
+                <div className="lesson-recurring-toggle-label">
+                  <FaRegClock className="lesson-recurring-icon" />
+                  <span>No set time</span>
+                </div>
+                <button
+                  type="button"
+                  className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
+                  onClick={() => {
+                    setNoSetTime((on) => !on);
+                    setIsVideo(false);
+                    setIsRecurring(false);
+                  }}
+                  aria-label="No set time"
+                  aria-pressed={noSetTime}
+                  data-testid="edit-no-set-time"
+                >
+                  <span className="lesson-recurring-toggle-knob" />
+                </button>
               </div>
+              )}
+
+              {!noSetTime && (
+                <div className="input-block">
+                  <label htmlFor="editStartTime">Start Time</label>
+                  <input
+                    id="editStartTime"
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
 
               <div className="input-block">
                 <label htmlFor="editDurationMinutes">Duration (min)</label>
@@ -2965,7 +3036,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 <textarea id="editNotes" value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
 
-              {videoEnabled && !editingLesson.group_lesson_id && (
+              {videoEnabled && !editingLesson.group_lesson_id && !noSetTime && (
                 <div className="lesson-recurring-toggle-row">
                   <div className="lesson-recurring-toggle-label">
                     <FaVideo className="lesson-recurring-icon" />
@@ -2984,7 +3055,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
               )}
 
               {/* Make Recurring — only for non-recurring lessons */}
-              {!editingLesson.is_recurring && (
+              {!editingLesson.is_recurring && !noSetTime && (
                 <>
                   <div className="lesson-recurring-toggle-row">
                     <div className="lesson-recurring-toggle-label">

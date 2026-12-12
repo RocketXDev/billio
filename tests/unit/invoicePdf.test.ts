@@ -60,3 +60,11 @@ test("a very long footer note is all there", async () => {
   for (let i = 0; i < 120; i++) assert.ok(all.some((t) => t.text === `Term ${i}.`), `term ${i}`);
   for (const t of all) assert.ok(t.y > 15, t.text);
 });
+
+test("an Any time lesson (no start time) shows as Any time on the PDF", async () => {
+  const all = (await pdfPages(await generateInvoicePdf({
+    ...args, total: 160, lessons: [{ ...lessons(1)[0], start_time: null as unknown as string }, lessons(2)[1]],
+  }))).flat().map((t) => t.text);
+  assert.ok(all.includes("Any time"));
+  assert.ok(all.includes("3:00 PM"));
+});

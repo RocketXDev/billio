@@ -64,7 +64,7 @@ export function buildLessonsCsv(lessons: ExportLesson[], term: Term, groupTitles
       .join("; ");
     return [
       csvCell(l.lesson_date, { text: false }),
-      csvCell((l.start_time || "").slice(0, 5), { text: false }),
+      csvCell(l.start_time ? l.start_time.slice(0, 5) : "Any time", { text: false }),
       csvCell(l.students?.student_name || l.student_name || ""),
       csvCell(l.lesson_type),
       csvCell(l.duration_minutes, { text: false }),

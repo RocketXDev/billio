@@ -938,6 +938,13 @@ export default function Settings() {
               This permanently deletes your account, all students, {lessonTermPlural.toLowerCase()},
               and invoices. <strong>This cannot be undone.</strong>
             </p>
+            {isPro && (
+              <p style={{ marginTop: 12 }}>
+                A Pro subscription bought on the website is cancelled right away. Pay through the App
+                Store? Deleting your account doesn't cancel that one: cancel it in your iPhone's
+                Settings → your name → Subscriptions.
+              </p>
+            )}
             <p style={{ marginTop: 12 }}>
               Type <strong>DELETE</strong> to confirm:
             </p>

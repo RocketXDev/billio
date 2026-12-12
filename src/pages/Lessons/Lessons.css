@@ -1876,3 +1876,11 @@
   font-weight: 700;
   cursor: pointer;
 }
+
+/* "No set time" in Add / Edit lesson (lib/lessonTime.ts). */
+.lesson-no-time-hint {
+  margin: -4px 0 4px;
+  color: var(--secondary-text);
+  font-size: 13px;
+  line-height: 1.4;
+}

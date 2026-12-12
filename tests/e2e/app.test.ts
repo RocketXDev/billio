@@ -969,6 +969,57 @@ test("A PDF invoice too long for one page keeps everything on further pages", as
   for (const [, y] of pdf.matchAll(/[\d.-]+ ([\d.-]+) Td/g)) assert.ok(Number(y) > 15, `text drawn off the page at ${y}`);
 });
 
+// ── "Any time" lessons (no set time) ─────────────────────────────────────────
+
+test("A lesson with no set time shows as Any time at the top of its day, and gets a time later", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openAddLessonForm(page);
+  await page.locator("#studentName").fill("Liam Chen");
+  await page.locator("#lessonDate").fill("2026-10-20");
+  await page.getByTestId("no-set-time").click();
+  assert.equal(await page.locator("#startTime").count(), 0, "no time field");
+  assert.equal(await page.locator(".lesson-recurring-toggle-row", { hasText: "Make Recurring" }).count(), 0, "not recurring");
+  await page.locator("#hourlyRate").fill("60");
+  await page.locator(".save-lesson-btn").click();
+  await waitFor(() => fake.rows("lessons").some((l) => l.student_id === "student-2" && l.lesson_date === "2026-10-20"), "saved");
+  const saved = fake.rows("lessons").find((l) => l.student_id === "student-2" && l.lesson_date === "2026-10-20")!;
+  assert.equal(saved.start_time, null);
+  assert.equal(saved.duration_minutes, 60);
+
+  // Oct 20 also has Ava Parker at 3:00 PM: the Any time lesson comes first.
+  await page.locator(".calendar-day-card:not(.muted)").filter({ hasText: /^\s*20\s*$/ }).click();
+  const rows = page.locator('[data-tour="lessons-day"] .calendar-detail-row');
+  await rows.filter({ hasText: "Liam Chen" }).waitFor();
+  assert.match(await rows.first().innerText(), /Liam Chen • Any time/);
+  assert.match(await rows.nth(1).innerText(), /Ava Parker • 3:00 PM/);
+
+  // Edit: switch "No set time" off and give it a time.
+  await rows.first().locator(".lesson-edit-btn").click();
+  const noTime = page.getByTestId("edit-no-set-time");
+  assert.equal(await noTime.getAttribute("aria-pressed"), "true");
+  await noTime.click();
+  await page.locator("#editStartTime").fill("17:30");
+  await page.locator(".save-lesson-btn").last().click();
+  await waitFor(() => fake.rows("lessons").find((l) => l.id === saved.id)?.start_time === "17:30", "time saved");
+});
+
+test("Dashboard lists today's Any time lesson first, without a countdown", async () => {
+  const fake = seedWorld();
+  fake.db.lessons.push({
+    ...fake.db.lessons.find((l: any) => l.id === "lesson-today"),
+    id: "lesson-anytime", student_id: "student-2", start_time: null,
+  });
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  const rows = page.locator(".lesson-list .lesson-row");
+  await rows.filter({ hasText: "Liam Chen" }).first().waitFor();
+  const first = await rows.first().innerText();
+  assert.match(first, /Any time[\s\S]*Liam Chen[\s\S]*Today/);
+  assert.doesNotMatch(first, /NaN/);
+});
+
 // ── Lessons date-range loading ──────────────────────────────────────────────
 
 test("Lessons page loads by month and shows lessons after moving to the next month", async () => {

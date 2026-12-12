@@ -19,6 +19,7 @@ import {
   FaSpinner,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
+import { ANY_TIME } from "../../lib/lessonTime";
 import { formatUSPhoneInput } from "../../lib/phone";
 import ContactPickButton, { type ContactFill } from "../../components/ContactPickButton/ContactPickButton";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
@@ -507,7 +508,8 @@ function Students() {
         .from("lessons")
         .update({
           lesson_date: lessonDate,
-          start_time: startTime,
+          // Empty only for an "Any time" lesson left without a time.
+          start_time: startTime || null,
           duration_minutes: Number(durationMinutes),
           lesson_type: lessonType || null,
           hourly_rate: Number(hourlyRate),
@@ -2061,7 +2063,7 @@ function Students() {
                         <div>
                           <strong>{new Date(`${lesson.lesson_date}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</strong>
                           <span>
-                            {lesson.start_time?.slice(0, 5)} • {lesson.duration_minutes} min •{" "}
+                            {lesson.start_time ? lesson.start_time.slice(0, 5) : ANY_TIME} • {lesson.duration_minutes} min •{" "}
                             <div className={`sd-status-badge sd-status-${lesson.billing_status || "unbilled"}`}>
                               {(lesson.billing_status || "unbilled").charAt(0).toUpperCase() + (lesson.billing_status || "unbilled").slice(1)}
                             </div>
@@ -2222,12 +2224,12 @@ function Students() {
               </div>
 
               <div className="input-block">
-                <label>Start Time</label>
+                <label>{editingLesson?.start_time ? "Start Time" : "Start Time (leave empty for Any time)"}</label>
                 <input
                   type="time"
                   value={startTime}
                   onChange={(e) => setStartTime(e.target.value)}
-                  required
+                  required={!!editingLesson?.start_time}
                 />
               </div>
 
@@ -2506,7 +2508,7 @@ function Students() {
                       <strong style={{ fontSize: 14, display: "block" }}>
                         {new Date(`${lesson.lesson_date}T00:00:00`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}
                       </strong>
-                      <span style={{ fontSize: 13, color: "var(--secondary-text)" }}>{lesson.start_time?.slice(0, 5)} • {lesson.duration_minutes} min</span>
+                      <span style={{ fontSize: 13, color: "var(--secondary-text)" }}>{lesson.start_time ? lesson.start_time.slice(0, 5) : ANY_TIME} • {lesson.duration_minutes} min</span>
                     </div>
                     <strong style={{ fontSize: 14, whiteSpace: "nowrap" }}>${Number(lesson.rate || 0).toFixed(2)}</strong>
                   </div>

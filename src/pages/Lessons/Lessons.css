@@ -185,10 +185,10 @@
 
 /* Four round buttons in the header. On phones they're a little smaller, and
    when a long custom name ("Appointments") or a very narrow screen leaves no
-   room, the buttons move to their own line under the title instead of
-   squashing it. */
+   room, the buttons move to their own line directly under the title, lined
+   up on the left (space-between puts a lone item on a line at the start). */
 .lessons-header-add { flex-wrap: wrap; gap: 10px; }
-.lessons-header-actions { flex-shrink: 0; margin-left: auto; }
+.lessons-header-actions { flex-shrink: 0; }
 
 @media (max-width: 430px) {
   .lessons-header-actions { gap: 8px; }

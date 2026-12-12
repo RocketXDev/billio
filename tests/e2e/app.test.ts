@@ -978,8 +978,11 @@ test("A lesson with no set time shows as Any time at the top of its day, and get
   await openAddLessonForm(page);
   await page.locator("#studentName").fill("Liam Chen");
   await page.locator("#lessonDate").fill("2026-10-20");
+  await page.locator("#durationMinutes").fill("45");
   await page.getByTestId("no-set-time").click();
   assert.equal(await page.locator("#startTime").count(), 0, "no time field");
+  assert.equal(await page.locator("#durationMinutes").count(), 0, "no length field: the default is used");
+  await page.getByText("at your default length (60 min)").waitFor();
   assert.equal(await page.locator(".lesson-recurring-toggle-row", { hasText: "Make Recurring" }).count(), 0, "not recurring");
   await page.locator("#hourlyRate").fill("60");
   await page.locator(".save-lesson-btn").click();

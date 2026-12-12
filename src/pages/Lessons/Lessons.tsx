@@ -2516,6 +2516,8 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                   type="button"
                   className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
                   onClick={() => {
+                    // The length is the default until the lesson is timed.
+                    if (!noSetTime) setDurationMinutes(String(settings.defaultLessonDuration));
                     setNoSetTime((on) => !on);
                     setIsVideo(false);
                     setIsRecurring(false);
@@ -2531,7 +2533,8 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
               {noSetTime ? (
                 <p className="lesson-no-time-hint">
-                  Shows as "Any time" at the top of the day. Add the time later, or time the {term.lower} when it starts.
+                  Shows as "Any time" at the top of the day, at your default length ({settings.defaultLessonDuration} min)
+                  until you time the {term.lower} or add the time.
                 </p>
               ) : (
                 <div className="input-block">
@@ -2547,18 +2550,20 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                 </div>
               )}
 
-              <div className="input-block">
-                <label htmlFor="durationMinutes">Duration</label>
-                <input
-                  id="durationMinutes"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  value={durationMinutes}
-                  onChange={(e) => setDurationMinutes(e.target.value.replace(/\D/g, ""))}
-                  required
-                />
-              </div>
+              {!noSetTime && (
+                <div className="input-block">
+                  <label htmlFor="durationMinutes">Duration</label>
+                  <input
+                    id="durationMinutes"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    value={durationMinutes}
+                    onChange={(e) => setDurationMinutes(e.target.value.replace(/\D/g, ""))}
+                    required
+                  />
+                </div>
+              )}
 
               <div className="input-block">
                 <label htmlFor="lessonType">{term.singular} Type</label>

@@ -2080,7 +2080,12 @@ function Dashboard() {
                   <button
                     type="button"
                     className={`lesson-recurring-toggle-btn ${noSetTime ? "active" : ""}`}
-                    onClick={() => { setNoSetTime((on) => !on); setIsRecurring(false); }}
+                    onClick={() => {
+                      // The length is the default until the lesson is timed.
+                      if (!noSetTime) setDurationMinutes(String(settings.defaultLessonDuration));
+                      setNoSetTime((on) => !on);
+                      setIsRecurring(false);
+                    }}
                     aria-label="No set time"
                     aria-pressed={noSetTime}
                     data-testid="no-set-time"
@@ -2102,6 +2107,12 @@ function Dashboard() {
               </div>
               )}
 
+              {noSetTime ? (
+                <p className="lesson-no-time-hint">
+                  Shows as "Any time" at the top of the day, at your default length ({settings.defaultLessonDuration} min)
+                  until you time the {term.lower} or add the time.
+                </p>
+              ) : (
               <div className="input-block">
                 <label>Duration</label>
                 <input
@@ -2114,6 +2125,7 @@ function Dashboard() {
                   required
                 />
               </div>
+              )}
 
               <div className="input-block">
                 <label>{term.singular} Type</label>

@@ -1020,6 +1020,51 @@ test("Dashboard lists today's Any time lesson first, without a countdown", async
   assert.doesNotMatch(first, /NaN/);
 });
 
+test("Pro: Start timer on today's Any time lesson fills in its real start time and length", async () => {
+  const fake = seedWorld();
+  fake.db.lessons.push({
+    ...fake.db.lessons.find((l: any) => l.id === "lesson-today"),
+    id: "lesson-anytime", student_id: "student-2", start_time: null, hourly_rate: 60, rate: 60,
+  });
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  const row = page.locator('[data-tour="lessons-day"] .calendar-detail-row', { hasText: "Liam Chen" });
+  await row.waitFor();
+  await row.click();
+  await page.getByRole("button", { name: "Start timer" }).click();
+  await page.waitForURL(/\/timer\?lesson=lesson-anytime$/);
+  await page.locator(".timer-linked", { hasText: "Liam Chen" }).waitFor();
+  assert.equal(await page.locator("#timerStudentName").inputValue(), "Liam Chen");
+
+  await page.locator(".timer-start-btn").click();
+  // 47 minutes later (the browser clock is frozen at 10:00 Denver time).
+  await page.clock.setFixedTime(new Date("2026-10-14T10:47:00-06:00"));
+  await page.waitForTimeout(1500);
+  await page.locator(".timer-stop-btn").click();
+  await page.getByRole("heading", { name: "Update Liam Chen's lesson?" }).waitFor();
+  await page.locator(".timer-modal-save").click();
+  await waitFor(() => fake.rows("lessons").find((l) => l.id === "lesson-anytime")?.start_time === "10:00", "lesson updated");
+  const lesson = fake.rows("lessons").find((l) => l.id === "lesson-anytime")!;
+  assert.equal(lesson.duration_minutes, 47);
+  assert.equal(lesson.rate, 47);
+  assert.equal(fake.requests("POST", "lessons").length, 0, "no new lesson");
+  await page.getByText("Saved to Liam Chen's lesson: 10:00 AM, 47 min.").waitFor();
+});
+
+test("Free: Start timer on a lesson is a Pro feature", async () => {
+  const fake = seedWorld();
+  fake.db.coaches[0].plan = "free";
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  const row = page.locator('[data-tour="lessons-day"] .calendar-detail-row', { hasText: "Ava Parker" });
+  await row.waitFor();
+  await row.click();
+  const button = page.getByRole("button", { name: /Start timer/ });
+  await button.locator(".pro-only-bubble").waitFor();
+  await button.click();
+  await page.waitForURL(/\/upgrade$/);
+});
+
 // ── Lessons date-range loading ──────────────────────────────────────────────
 
 test("Lessons page loads by month and shows lessons after moving to the next month", async () => {

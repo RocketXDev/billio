@@ -1884,3 +1884,33 @@
   font-size: 13px;
   line-height: 1.4;
 }
+
+/* Lesson details: "Start timer" (Pro) for today's lesson. */
+.lesson-view-timer-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  /* Same width as the Edit button below it (.save-lesson-btn: 90%). */
+  width: 90%;
+  height: 48px;
+  margin: 0 auto;
+  border: 1.5px solid var(--primary-purple);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--primary-purple);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lesson-view-timer-btn.locked {
+  border-color: var(--border-color, #e5e7eb);
+  color: var(--secondary-text);
+}
+
+.lesson-view-timer-pro {
+  position: static;
+  transform: none;
+  margin-left: 4px;
+}

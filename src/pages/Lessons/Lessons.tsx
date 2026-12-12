@@ -20,6 +20,7 @@ import {
   FaHistory,
   FaFileImport,
   FaVideo,
+  FaStopwatch,
   FaBell,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
@@ -3549,6 +3550,20 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
             </div>
 
             <div className="lesson-view-actions">
+              {/* Time today's lesson live: the timer saves the real start time
+                  and length onto this lesson. Pro, like the timer itself. */}
+              {viewingLesson.lesson_date === todayString() &&
+                (viewingLesson.billing_status || "unbilled") === "unbilled" &&
+                !viewingLesson.group_lesson_id && (
+                <button
+                  type="button"
+                  className={`lesson-view-timer-btn${isPro ? "" : " locked"}`}
+                  onClick={() => navigate(isPro ? `/timer?lesson=${viewingLesson.id}` : "/upgrade")}
+                >
+                  {isPro ? <FaStopwatch /> : <FaLock />} Start timer
+                  {!isPro && <span className="pro-only-bubble lesson-view-timer-pro">Pro</span>}
+                </button>
+              )}
               <button
                 type="button"
                 className="save-lesson-btn"

@@ -6,7 +6,9 @@ import "./CoachingTimer.css";
 import {
   FaArrowLeft
 } from "react-icons/fa";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { formatLessonTime } from "../../lib/lessonTime";
+import { pushLessonsToGoogle } from "../../lib/recurringSeries";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 
@@ -35,6 +37,12 @@ export default function CoachingTimer() {
   const navigate = useNavigate();
 
   const today = new Date().toLocaleDateString("en-CA");
+
+  // Opened from a lesson's details ("Start timer", /timer?lesson=<id>): the
+  // timer fills in that lesson's real start time and length when saved,
+  // instead of adding a new lesson. Only today's unbilled one-off lessons.
+  const [searchParams] = useSearchParams();
+  const [linkedLesson, setLinkedLesson] = useState<LinkedLesson | null>(null);
 
   const { data: coachRatesData } = useQuery({
     queryKey: ["coach-rates", coachId],
@@ -79,12 +87,41 @@ export default function CoachingTimer() {
     }
   }, [coachRatesData]);
 
-  useEffect(() => {
-    if (coachId && !timerRestored) {
-      restoreTimer();
-      setTimerRestored(true);
+  async function loadLinkableLesson(lessonId: string | null): Promise<LinkedLesson | null> {
+    if (!lessonId || !coachId) return null;
+    const { data, error } = await supabase
+      .from("lessons")
+      .select("id, student_id, lesson_date, start_time, hourly_rate, billing_status, group_lesson_id, students(student_name)")
+      .eq("id", lessonId)
+      .eq("coach_id", coachId)
+      .maybeSingle();
+    if (error || !data) return null;
+    const row = data as unknown as {
+      id: string; student_id: string; lesson_date: string; start_time: string | null; hourly_rate: number | null;
+      billing_status: string | null; group_lesson_id: string | null; students: { student_name: string } | null;
+    };
+    if (row.lesson_date !== today || (row.billing_status || "unbilled") !== "unbilled" || row.group_lesson_id) return null;
+    return {
+      id: row.id,
+      studentId: row.student_id,
+      studentName: row.students?.student_name || "",
+      startTime: row.start_time,
+      hourlyRate: row.hourly_rate,
+    };
+  }
+
+  async function linkLesson(lessonId: string | null) {
+    if (!lessonId) return;
+    const lesson = await loadLinkableLesson(lessonId);
+    if (!lesson) {
+      setMessage(`That ${term.lower} can't be timed: only today's ${term.lowerPlural} that aren't invoiced yet. You can still time a new one here.`);
+      return;
     }
-  }, [coachId]);
+    setLinkedLesson(lesson);
+    setStudentName(lesson.studentName);
+    setSelectedStudentId(lesson.studentId);
+    if (lesson.hourlyRate) setHourlyRate(String(lesson.hourlyRate));
+  }
 
   useEffect(() => {
     if (!coachId && !identityLoading) navigate("/login");
@@ -108,12 +145,13 @@ export default function CoachingTimer() {
     return () => clearInterval(interval);
   }, [timerRunning, startTime]);
 
-  function restoreTimer() {
+  async function restoreTimer(): Promise<boolean> {
     const saved = localStorage.getItem("billio_active_timer");
-    if (!saved) return;
+    if (!saved) return false;
     try {
       const timer = JSON.parse(saved);
-      if (!timer.startTime) return;
+      if (!timer.startTime) return false;
+      if (timer.lessonId) setLinkedLesson(await loadLinkableLesson(timer.lessonId));
       const elapsed = Date.now() - timer.startTime;
       setStudentName(timer.studentName || "");
       setSelectedStudentId(timer.studentId || null);
@@ -125,8 +163,23 @@ export default function CoachingTimer() {
       } else {
         setMessage(`Timer auto-stopped. Save or discard the ${term.lower}.`);
       }
-    } catch { localStorage.removeItem("billio_active_timer"); }
+      return true;
+    } catch {
+      localStorage.removeItem("billio_active_timer");
+      return false;
+    }
   }
+
+  useEffect(() => {
+    if (coachId && !timerRestored) {
+      void (async () => {
+        // A timer already running (saved on this device) always wins.
+        const restored = await restoreTimer();
+        if (!restored) await linkLesson(searchParams.get("lesson"));
+        setTimerRestored(true);
+      })();
+    }
+  }, [coachId]);
 
   function startTimer() {
     if (!studentName.trim()) {
@@ -144,6 +197,7 @@ export default function CoachingTimer() {
       startTime: now,
       date: today,
       hourlyRate: hourlyRate,
+      lessonId: linkedLesson?.id ?? null,
     }));
   }
 
@@ -158,6 +212,7 @@ export default function CoachingTimer() {
     setElapsedMs(0);
     setMessage("");
     setShowSavePrompt(false);
+    setLinkedLesson(null);
     localStorage.removeItem("billio_active_timer");
   }
 
@@ -172,7 +227,41 @@ export default function CoachingTimer() {
     return id;
   }
 
+  // Timed from a lesson: its start time, length and price become what the
+  // timer measured. Only while it's still unbilled (never changes an invoice).
+  async function saveToLinkedLesson(lesson: LinkedLesson) {
+    if (!coachId || !startTime || saving) return;
+    setSaving(true);
+    const durationMinutes = Math.max(1, Math.round(elapsedMs / 60000));
+    const timeString = new Date(startTime).toTimeString().slice(0, 5);
+    const parsedRate = hourlyRate ? Number(hourlyRate) : (defaultRate ?? 0);
+    const rate = parseFloat(((parsedRate * durationMinutes) / 60).toFixed(2));
+
+    const { data, error } = await supabase
+      .from("lessons")
+      .update({ start_time: timeString, duration_minutes: durationMinutes, hourly_rate: parsedRate, rate })
+      .eq("id", lesson.id)
+      .eq("coach_id", coachId)
+      .eq("billing_status", "unbilled")
+      .select("id");
+    setSaving(false);
+
+    if (error) {
+      setMessage(`Could not save the ${term.lower}: ${error.message}`);
+      return;
+    }
+    if (!data?.length) {
+      setMessage(`This ${term.lower} was invoiced or deleted meanwhile, so it wasn't changed.`);
+      return;
+    }
+    pushLessonsToGoogle([lesson.id]);
+    queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+    clearTimer();
+    setMessage(`Saved to ${lesson.studentName ? `${lesson.studentName}'s` : "the"} ${term.lower}: ${formatLessonTime(timeString)}, ${durationMinutes} min.`);
+  }
+
   async function saveLesson() {
+    if (linkedLesson) return saveToLinkedLesson(linkedLesson);
     if (!coachId || !startTime || saving) return;
     setSaving(true);
 
@@ -205,8 +294,9 @@ export default function CoachingTimer() {
     }
 
     queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
-    setMessage(`${term.singular} saved successfully.`);
+    // After clearTimer, which empties the message.
     clearTimer();
+    setMessage(`${term.singular} saved successfully.`);
   }
 
   function formatTime(ms: number) {
@@ -258,13 +348,27 @@ export default function CoachingTimer() {
 
       <div className="timer-card">
 
+        {linkedLesson && (
+          <div className="timer-linked">
+            <span>
+              Timing today's {term.lower} with <strong>{linkedLesson.studentName || "this student"}</strong>
+              {" "}({formatLessonTime(linkedLesson.startTime)}). Saving fills in its real start time and length.
+            </span>
+            {!timerRunning && !showSavePrompt && (
+              <button type="button" onClick={() => { setLinkedLesson(null); setMessage(""); }}>
+                Time a new {term.lower} instead
+              </button>
+            )}
+          </div>
+        )}
+
         <div className="input-block student-search-block">
           <label htmlFor="timerStudentName">Student Name</label>
           <input
             id="timerStudentName"
             type="text"
             value={studentName}
-            disabled={timerRunning}
+            disabled={timerRunning || !!linkedLesson}
             placeholder="Enter student name"
             autoComplete="new-password"
             autoCorrect="off"
@@ -275,7 +379,7 @@ export default function CoachingTimer() {
               setSelectedStudentId(null);
             }}
           />
-          {studentMatches.length > 0 && !selectedStudentId && !timerRunning && (
+          {studentMatches.length > 0 && !selectedStudentId && !timerRunning && !linkedLesson && (
             <div className="student-suggestions">
               {studentMatches.map((link: any) => (
                 <button
@@ -369,7 +473,7 @@ export default function CoachingTimer() {
         {showSavePrompt && (
           <div className="timer-modal-overlay">
             <div className="timer-modal">
-              <h2>Save {term.lower}?</h2>
+              <h2>{linkedLesson ? `Update ${linkedLesson.studentName ? `${linkedLesson.studentName}'s` : "the"} ${term.lower}?` : `Save ${term.lower}?`}</h2>
               <p>
                 {formatTime(elapsedMs)} with{" "}
                 <strong>{studentName || "this student"}</strong>
@@ -396,7 +500,7 @@ export default function CoachingTimer() {
                     saveLesson();
                   }}
                 >
-                  {saving ? "Saving..." : `Save ${term.singular}`}
+                  {saving ? "Saving..." : linkedLesson ? `Update ${term.singular}` : `Save ${term.singular}`}
                 </button>
               </div>
             </div>
@@ -425,3 +529,11 @@ export default function CoachingTimer() {
     </div>
   );
 }
+
+type LinkedLesson = {
+  id: string;
+  studentId: string;
+  studentName: string;
+  startTime: string | null;
+  hourlyRate: number | null;
+};

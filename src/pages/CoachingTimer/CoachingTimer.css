@@ -253,3 +253,31 @@
   }
 }
 
+
+/* Opened from a lesson ("Start timer"): which lesson the timer fills in. */
+.timer-linked {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #eef2ff;
+  color: var(--main-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.timer-linked button {
+  align-self: flex-start;
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--primary-purple);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}

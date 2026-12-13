@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import { getSessionAllowOffline, isNetworkError, isOffline, readDashboardBoot, saveDashboardBoot, signInWaitingForConnection } from "../../lib/offline";
 import { ANY_TIME, compareLessonTimes } from "../../lib/lessonTime";
 import { formatUSPhoneInput } from "../../lib/phone";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
@@ -13,12 +14,13 @@ import { normalizeVenmoHandle, normalizeZelleContact } from "../../lib/paymentOp
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
 import { createNotificationOnce, deleteNotification, dismissNotificationsOfType, markNotificationRead, notificationLink, visibleNotifications } from "../../lib/notifications";
 import { fetchAllRows } from "../../lib/fetchAllRows";
-import { currentWeekBounds, lessonRangeQuery } from "../../lib/lessonRange";
+import { currentWeekBounds, lessonRangeQuery, weekBounds } from "../../lib/lessonRange";
 import {
   FaBars,
   FaBell,
   FaPlus,
   FaChevronRight,
+  FaChevronLeft,
   FaHome,
   FaCalendarAlt,
   FaUsers,
@@ -249,6 +251,17 @@ function Dashboard() {
   });
   const lessons = lessonsData ?? [];
 
+  // The This Week card's ‹ › arrows: 0 = this week, -1 = last week, 1 = next.
+  // Another week loads on its own (Today keeps reading this week). Until the
+  // shown week's numbers are in, the card shows a spinner, not $0.00.
+  const [weekOffset, setWeekOffset] = useState(0);
+  const shownWeek = weekBounds(weekOffset);
+  const { data: shownWeekData } = useQuery({
+    ...lessonRangeQuery(coachId, shownWeek.from, shownWeek.to),
+    enabled: !!coachId && weekOffset !== 0,
+  });
+  const shownWeekLessons = weekOffset === 0 ? lessons : shownWeekData ?? [];
+
   const { data: coachStudentsData } = useQuery({
     queryKey: ["coach-students", coachId],
     queryFn: async () => {
@@ -284,6 +297,7 @@ function Dashboard() {
     enabled: !!coachId,
   });
   const invoices = invoicesData ?? [];
+  const weekLoading = (weekOffset === 0 ? lessonsData : shownWeekData) === undefined || invoicesData === undefined;
 
   // `loading` only covers the initial profile/coach bootstrap — once it flips
   // false, coachId is set and these three queries become enabled, but they
@@ -378,21 +392,51 @@ function Dashboard() {
   // coach rows for a new account (and then nothing could load either) —
   // run it once per mount.
   const dashboardSetupStarted = useRef(false);
+  // Opened from the saved copy (offline / weak signal): load properly once
+  // the connection is back (see the "online" listener below).
+  const openedFromSavedCopy = useRef(false);
+  const reloadDashboard = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (dashboardSetupStarted.current) return;
     dashboardSetupStarted.current = true;
 
     async function loadDashboard() {
-      setLoading(true);
+      // A reload after reconnecting keeps the saved copy on screen meanwhile.
+      if (!openedFromSavedCopy.current) setLoading(true);
 
-      const { data: sessionData } = await supabase.auth.getSession();
-      const user = sessionData.session?.user;
+      // Offline, an expired sign-in still counts (lib/offline.ts).
+      const session = await getSessionAllowOffline();
+      const user = session?.user;
 
       if (!user) {
         window.location.href = "/login";
         return;
       }
+
+      // Offline, or a weak signal that hasn't answered in a few seconds:
+      // draw from what the last successful start remembered (and the saved
+      // lessons/invoices), instead of a loading screen that never ends.
+      const boot = readDashboardBoot(user.id);
+      let shownSaved = false;
+      const showSaved = () => {
+        if (!boot || shownSaved) return shownSaved;
+        shownSaved = true;
+        openedFromSavedCopy.current = true;
+        setFullName((name) => name || boot.fullName);
+        setProfileId((id) => id || boot.profileId);
+        setCoachId((id) => id || boot.coachId);
+        setAvatarUrl((url) => url || boot.avatarUrl);
+        setCoachTimezone(boot.timezone || "America/Denver");
+        setLoading(false);
+        return true;
+      };
+      if (isOffline() && showSaved()) return;
+      // Expired sign-in that couldn't be refreshed: the requests below wait
+      // for a connection, so show the saved copy now and let them finish
+      // (or fail) in the background.
+      if (signInWaitingForConnection(session)) showSaved();
+      const slowTimer = window.setTimeout(showSaved, 5000);
 
       const metadataFullName = user.user_metadata.full_name || "New User";
       const metadataRole = user.user_metadata.role || "coach";
@@ -428,7 +472,13 @@ function Dashboard() {
           : await loadProfile());
       }
 
+      if (profileError && isNetworkError(profileError) && showSaved()) {
+        window.clearTimeout(slowTimer);
+        return;
+      }
+
       if (profileError || !profileData) {
+        window.clearTimeout(slowTimer);
         if (await signOutIfAccountDeleted()) return;
         console.log("Profile load error:", profileError);
         showError("load your account", profileError);
@@ -501,6 +551,12 @@ function Dashboard() {
           .eq("profile_id", profileData.id)
           .maybeSingle();
 
+        // Connection lost mid-start: never take that as "no coach yet".
+        if (coachLookupError && isNetworkError(coachLookupError) && showSaved()) {
+          window.clearTimeout(slowTimer);
+          return;
+        }
+
         if (coachLookupError) {
           console.log("Coach lookup error:", coachLookupError);
           showError("load your account", coachLookupError);
@@ -539,6 +595,14 @@ function Dashboard() {
           setCoachId(coachData.id);
           setAvatarUrl(coachData.avatar_url || "");
           setCoachTimezone(coachData.invoice_timezone || "America/Denver");
+          saveDashboardBoot({
+            userId: user.id,
+            profileId: profileData.id,
+            coachId: coachData.id,
+            fullName: profileData.full_name || "",
+            avatarUrl: coachData.avatar_url || "",
+            timezone: coachData.invoice_timezone || "America/Denver",
+          });
 
           if (!coachData.setup_completed) {
             setShowOnboarding(true);
@@ -635,11 +699,24 @@ function Dashboard() {
         }
       }
 
+      window.clearTimeout(slowTimer);
+      openedFromSavedCopy.current = false;
       setLoading(false);
     }
 
+    reloadDashboard.current = () => void loadDashboard();
     loadDashboard();
   },[]);
+
+  // Opened from the saved copy: once there's a connection, load properly
+  // (notifications, fresh account details).
+  useEffect(() => {
+    const onOnline = () => {
+      if (openedFromSavedCopy.current) reloadDashboard.current?.();
+    };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, []);
 
   async function handleLogout() {
     await forgetPushToken();
@@ -1126,24 +1203,18 @@ function Dashboard() {
     0
   );
 
-  const todayDate = new Date();
-
-  const day = todayDate.getDay();
-
-  const diffToMonday = day === 0 ? -6 : 1 - day;
-
-  const weekStart = new Date(todayDate);
-  weekStart.setHours(0, 0, 0, 0);
-  weekStart.setDate(todayDate.getDate() + diffToMonday);
-
-  const weekEnd = new Date(weekStart);
-  weekEnd.setHours(23, 59, 59, 999);
-  weekEnd.setDate(weekStart.getDate() + 6);
-
-  const weekLessons = lessons.filter((lesson) => {
-    const lessonDate = new Date(`${lesson.lesson_date}T00:00:00`);
-    return lessonDate >= weekStart && lessonDate <= weekEnd;
-  });
+  const weekLessons = shownWeekLessons.filter(
+    (lesson) => lesson.lesson_date >= shownWeek.from && lesson.lesson_date <= shownWeek.to
+  );
+  const weekTitle =
+    weekOffset === 0 ? "This Week" : weekOffset === -1 ? "Last Week" : weekOffset === 1 ? "Next Week" : null;
+  const weekRangeLabel = (() => {
+    const start = new Date(`${shownWeek.from}T00:00:00`);
+    const end = new Date(`${shownWeek.to}T00:00:00`);
+    const startLabel = start.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const endLabel = end.toLocaleDateString("en-US", start.getMonth() === end.getMonth() ? { day: "numeric" } : { month: "short", day: "numeric" });
+    return `${startLabel} – ${endLabel}`;
+  })();
 
   const weekEarnings = weekLessons.reduce(
     (total, lesson) => total + Number(lesson.rate || 0),
@@ -1296,9 +1367,27 @@ function Dashboard() {
         </div>
       </section>
 
-      <section className="stat-card">
-        <h3>This Week</h3>
+      <section className="stat-card" data-testid="week-card">
+        <div className="week-card-head">
+          <h3>
+            {weekTitle ?? weekRangeLabel}
+            {weekTitle && <span className="week-card-range">{weekRangeLabel}</span>}
+          </h3>
+          <div className="week-card-nav">
+            <button type="button" aria-label="Previous week" onClick={() => setWeekOffset((w) => w - 1)}>
+              <FaChevronLeft />
+            </button>
+            <button type="button" aria-label="Next week" onClick={() => setWeekOffset((w) => w + 1)}>
+              <FaChevronRight />
+            </button>
+          </div>
+        </div>
 
+        {weekLoading ? (
+          <div className="week-stats-loading" aria-label="Loading">
+            <div className="billio-mini-spinner" />
+          </div>
+        ) : (
         <div className="week-stats">
           <div>
             <strong className="purple">{formatMoney(weekEarnings)}</strong>
@@ -1326,6 +1415,7 @@ function Dashboard() {
             <p>Invoices<br />Pending</p>
           </div>
         </div>
+        )}
       </section>
     </>
   );

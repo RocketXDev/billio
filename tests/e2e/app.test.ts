@@ -166,6 +166,65 @@ test("Offline: the last loaded lessons still show after a restart with no connec
   assert.doesNotMatch(page.url(), /\/login/, "still signed in");
 });
 
+async function expireSignIn(page: Page) {
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith("sb-") && k.endsWith("-auth-token"))!;
+    const session = JSON.parse(localStorage.getItem(key)!);
+    session.expires_at = Math.floor(Date.now() / 1000) - 3600;
+    localStorage.setItem(key, JSON.stringify(session));
+  });
+}
+
+test("Offline: the Dashboard (the app's first screen) opens after a restart with no connection and an expired sign-in", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await runClock(page);
+  await page.getByText("Welcome back, Edited").waitFor();
+  const week = page.getByTestId("week-card");
+  await week.locator(".week-stats").waitFor();
+  const weekBefore = await week.locator(".week-stats").innerText();
+  await page.waitForTimeout(2500); // the saved copy is written every 2 s
+
+  await page.route(/supabase\.e2e\.invalid/, (route) => route.abort("internetdisconnected"));
+  await expireSignIn(page);
+  await page.reload();
+
+  await page.getByText("Welcome back, Edited").waitFor({ timeout: 8000 });
+  await week.locator(".week-stats").waitFor();
+  assert.equal(await week.locator(".week-stats").innerText(), weekBefore, "this week's numbers from the saved copy");
+  assert.doesNotMatch(page.url(), /\/login/, "still signed in");
+  assert.equal(await page.locator('[role="alertdialog"]').count(), 0, "no error popup");
+});
+
+test("Offline: the iPhone app's start page goes to the Dashboard, not Login, with no connection", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await runClock(page);
+  await page.getByText("Welcome back, Edited").waitFor();
+  await page.waitForTimeout(2500);
+  await page.route(/supabase\.e2e\.invalid/, (route) => route.abort("internetdisconnected"));
+  await expireSignIn(page);
+  await page.goto(page.url().replace("/dashboard", "/app"));
+  await page.waitForURL(/\/dashboard$/, { timeout: 8000 });
+  await page.getByText("Welcome back, Edited").waitFor({ timeout: 8000 });
+});
+
+test("Weak signal: the Dashboard shows the saved copy after a few seconds instead of loading forever", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await runClock(page);
+  await page.getByText("Welcome back, Edited").waitFor();
+  await page.waitForTimeout(2500);
+  // The profile request hangs (very weak signal); everything else answers.
+  await page.route(/supabase\.e2e\.invalid\/rest\/v1\/profiles/, () => new Promise(() => {}));
+  await page.reload();
+  await page.getByText("Welcome back, Edited").waitFor({ timeout: 9000 });
+  assert.doesNotMatch(page.url(), /\/login/);
+});
+
 test("Offline: the notice shows while the device is offline", async () => {
   app = await openApp(seedWorld(), "/lessons");
   const { page } = app;
@@ -1087,6 +1146,31 @@ test("Add lesson → Make Group names existing group classes by their students",
     "Teen Squad · Noah Diaz, Zoe Diaz",
     "Ava Parker, Liam Chen…",
   ]);
+});
+
+test("Dashboard This Week card: ‹ › shows last week, next week and beyond", async () => {
+  const fake = seedWorld();
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  const card = page.getByTestId("week-card");
+  const inWeek = (from: string, to: string) => fake.rows("lessons").filter((l) => l.lesson_date >= from && l.lesson_date <= to);
+  const money = (rows: any[]) => `$${rows.reduce((sum, l) => sum + Number(l.rate || 0), 0).toFixed(2)}`;
+  const expectWeek = async (title: RegExp, from: string, to: string) => {
+    await card.locator("h3", { hasText: title }).waitFor();
+    const rows = inWeek(from, to);
+    await card.locator(".week-stats strong", { hasText: money(rows) }).first().waitFor();
+    assert.match(await card.locator(".week-stats").innerText(), new RegExp(`\\n${rows.length}\\n`));
+  };
+
+  // Today is Wed Oct 14 2026: this week is Mon Oct 12 – Sun Oct 18.
+  await expectWeek(/This Week\s*Oct 12 – 18/, "2026-10-12", "2026-10-18");
+  await card.getByRole("button", { name: "Previous week" }).click();
+  await expectWeek(/Last Week\s*Oct 5 – 11/, "2026-10-05", "2026-10-11");
+  await card.getByRole("button", { name: "Next week" }).click();
+  await card.getByRole("button", { name: "Next week" }).click();
+  await expectWeek(/Next Week\s*Oct 19 – 25/, "2026-10-19", "2026-10-25");
+  await card.getByRole("button", { name: "Next week" }).click();
+  await expectWeek(/^Oct 26 – Nov 1$/, "2026-10-26", "2026-11-01");
 });
 
 // ── Earnings: weekly ────────────────────────────────────────────────────────

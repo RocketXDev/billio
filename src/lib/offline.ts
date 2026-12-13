@@ -47,7 +47,54 @@ export const offlinePersister = createAsyncStoragePersister({
 
 /** Deletes the saved copy (on sign-out or a change of account). */
 export function forgetOfflineData() {
+  try {
+    localStorage.removeItem(DASHBOARD_BOOT_KEY);
+  } catch {
+    /* storage blocked */
+  }
   return del(CACHE_KEY).catch(() => undefined);
+}
+
+// ── Dashboard start-up without a connection ─────────────────────────────
+// The Dashboard (the app's first screen) loads the coach's profile and coach
+// rows itself on every start. What it needs to draw is remembered here after
+// each successful start, so it can open from it offline (or while a weak
+// signal is still loading), for the same signed-in person only.
+
+const DASHBOARD_BOOT_KEY = "billio-dashboard-boot";
+
+export type DashboardBoot = {
+  userId: string;
+  profileId: string;
+  coachId: string;
+  fullName: string;
+  avatarUrl: string;
+  timezone: string;
+};
+
+export function saveDashboardBoot(boot: DashboardBoot) {
+  try {
+    localStorage.setItem(DASHBOARD_BOOT_KEY, JSON.stringify(boot));
+  } catch {
+    /* storage full or blocked: the next start just loads online */
+  }
+}
+
+export function readDashboardBoot(userId: string): DashboardBoot | null {
+  try {
+    const boot = JSON.parse(localStorage.getItem(DASHBOARD_BOOT_KEY) ?? "null") as DashboardBoot | null;
+    return boot && boot.userId === userId && boot.coachId ? boot : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A request that failed for lack of a connection (not a server answer). */
+export function isNetworkError(error: unknown) {
+  if (!error) return false;
+  if (isOffline()) return true;
+  const message = String((error as { message?: unknown })?.message ?? error);
+  return /failed to fetch|load failed|networkerror|network request failed|fetch failed|internet connection/i.test(message);
 }
 
 // ── Signed in while offline ─────────────────────────────────────────────
@@ -77,11 +124,20 @@ export function storedUserId() {
  */
 export async function getSessionAllowOffline(): Promise<Session | null> {
   const saved = storedSession();
-  // Clearly offline: don't wait for a refresh that can't happen.
-  if (isOffline() && saved) return saved;
+  // Clearly offline, or a refresh already failed to get through since this
+  // screen opened: don't wait for a refresh that can't happen.
+  if ((isOffline() || refreshStalled) && saved) return saved;
+  let answered = false;
   const lookup = supabase.auth.getSession().then(({ data, error }) => {
-    if (data.session) return data.session;
-    if ((error && isAuthRetryableFetchError(error)) || isOffline()) return storedSession();
+    answered = true;
+    if (data.session) {
+      refreshStalled = false;
+      return data.session;
+    }
+    if ((error && isAuthRetryableFetchError(error)) || isOffline()) {
+      refreshStalled = true;
+      return storedSession();
+    }
     return null;
   });
   if (!saved) return lookup;
@@ -90,11 +146,29 @@ export async function getSessionAllowOffline(): Promise<Session | null> {
   // in the background and takes over once it gets through).
   return Promise.race([
     lookup,
-    new Promise<Session | null>((resolve) => setTimeout(() => resolve(storedSession()), SLOW_SESSION_MS)),
+    new Promise<Session | null>((resolve) =>
+      setTimeout(() => {
+        if (!answered) refreshStalled = true;
+        resolve(storedSession());
+      }, SLOW_SESSION_MS)
+    ),
   ]);
 }
 
 const SLOW_SESSION_MS = 3000;
+
+// Set when refreshing the sign-in didn't get through (no or weak connection),
+// so the next screens don't each wait SLOW_SESSION_MS again. Cleared once
+// Supabase refreshes it (it keeps retrying in the background).
+let refreshStalled = false;
+supabase.auth.onAuthStateChange((event) => {
+  if (event === "TOKEN_REFRESHED" || event === "SIGNED_IN" || event === "SIGNED_OUT") refreshStalled = false;
+});
+
+/** The saved sign-in has expired and hasn't been refreshed (no connection yet). */
+export function signInWaitingForConnection(session: Session | null) {
+  return !!session && (session.expires_at ?? Infinity) * 1000 <= Date.now();
+}
 
 // ── Online / offline ───────────────────────────────────────────────────
 

@@ -33,17 +33,23 @@ function monthBounds(month: string) {
   };
 }
 
-// Monday–Sunday of the current local week.
-export function currentWeekBounds() {
+// Monday–Sunday of the local week `offset` weeks from this one (-1 = last
+// week, 1 = next week).
+export function weekBounds(offset = 0) {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const day = start.getDay();
-  start.setDate(start.getDate() + (day === 0 ? -6 : 1 - day));
+  start.setDate(start.getDate() + (day === 0 ? -6 : 1 - day) + offset * 7);
 
   const end = new Date(start);
   end.setDate(start.getDate() + 6);
 
   return { from: toDateString(start), to: toDateString(end) };
+}
+
+// Monday–Sunday of the current local week.
+export function currentWeekBounds() {
+  return weekBounds(0);
 }
 
 function fetchLessonsBetween(coachId: string, from: string, to: string) {

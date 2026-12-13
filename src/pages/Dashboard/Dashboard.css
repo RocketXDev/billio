@@ -160,6 +160,43 @@
   margin: 0;
 }
 
+/* This Week card: title (+ dates) on the left, ‹ › on the right. */
+.week-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.week-card-range {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--secondary-text);
+}
+
+.week-card-nav {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.week-card-nav button {
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--main-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
 .card-header button,
 .section-title-row button {
   border: none;
@@ -1104,4 +1141,19 @@
     right: 10px;
     transform: translateY(-50%);
   }
+}
+
+/* This Week card while the shown week's numbers load. */
+.week-stats-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 74px;
+}
+
+.week-stats-loading .billio-mini-spinner {
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  border-width: 3px;
 }

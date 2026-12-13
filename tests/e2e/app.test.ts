@@ -84,7 +84,7 @@ test("A brand-new account still gets its profile created from the sign-up detail
   assert.equal(fake.rows("coaches").length, 1, "exactly one coach row");
   // The first visit used to sit on the loading screen forever (the identity
   // lookup had cached "no coach yet"), so onboarding never appeared.
-  await app.page.locator("#visibleName").waitFor({ timeout: 5000 });
+  await app.page.getByRole("button", { name: "Get started" }).waitFor({ timeout: 5000 });
 });
 
 test("An account deleted on another device signs this one out instead of showing an error", async () => {
@@ -1789,11 +1789,20 @@ test("Settings: nothing about cards when payments aren't available to the coach"
 
 // ── Onboarding: optional Venmo / Zelle ──────────────────────────────────────
 
+const onboardingNext = (page: Page) => page.locator(".ob-primary").click();
+
+// Welcome → name → rate → contact → invoices, ending on the payments step.
 async function fillOnboardingBasics(page: Page) {
-  await page.locator("#visibleName").waitFor();
+  await page.getByRole("button", { name: "Get started" }).click();
   await page.locator("#visibleName").fill("Coach Anna");
+  await onboardingNext(page);
   await page.locator("#defaultHourlyRate").fill("60");
+  await onboardingNext(page);
   await page.locator("#phoneNumber").fill("7195550100");
+  await onboardingNext(page);
+  await page.getByRole("heading", { name: "How should invoices reach families?" }).waitFor();
+  await onboardingNext(page);
+  await page.getByRole("heading", { name: "How do parents pay you?" }).waitFor();
 }
 const paymentWrites = (fake: any) =>
   fake.requests("PATCH", "coaches").filter((r: any) => r.body && "venmo_handle" in r.body);
@@ -1811,7 +1820,7 @@ test("Onboarding: a new coach can add Venmo and Zelle and keep them in messages"
   await page.locator("#onboardingZelle").fill("Anna@Example.com");
   await page.locator("#onboardingZelleName").fill("Anna Smith");
   assert.equal(await page.locator(".onboarding-pay-toggle input").isChecked(), true, "include in messages: on by default");
-  await page.getByRole("button", { name: "Finish Setup" }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
 
   await waitFor(() => fake.rows("coaches").some((c) => c.venmo_handle === "Coach-Anna"), "payment details saved");
   const coach = fake.rows("coaches").find((c) => c.venmo_handle === "Coach-Anna")!;
@@ -1826,7 +1835,7 @@ test("Onboarding: 'Other' (the default) saves no payment details", async () => {
   app = await openApp(fake, "/dashboard");
   const { page } = app;
   await fillOnboardingBasics(page);
-  await page.getByRole("button", { name: "Finish Setup" }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
   await waitFor(() => fake.rows("coaches").some((c) => c.setup_completed === true), "setup completed");
   await page.waitForTimeout(300);
   assert.equal(paymentWrites(fake).length, 0);
@@ -1838,11 +1847,122 @@ test("Onboarding: picking Venmo but leaving it blank still finishes, without a w
   const { page } = app;
   await fillOnboardingBasics(page);
   await page.locator(".onboarding-pay-choices .onboarding-choice", { hasText: "Venmo" }).click();
-  await page.getByRole("button", { name: "Finish Setup" }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
   await waitFor(() => fake.rows("coaches").some((c) => c.setup_completed === true), "setup completed");
   await page.waitForTimeout(300);
   assert.equal(await popup(page).count(), 0, "no warning for an empty optional field");
   assert.equal(paymentWrites(fake).length, 0);
+});
+
+test("Onboarding: one question per screen, with Back, a progress bar, and the name from sign-up", async () => {
+  const fake = seedWorld();
+  fake.db.coaches[0].setup_completed = false;
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await page.getByRole("heading", { name: "Welcome to Billio, Edited" }).waitFor();
+  await page.getByRole("button", { name: "Get started" }).click();
+  assert.equal(await page.locator("#visibleName").inputValue(), "Edited Name", "starts from the sign-up name");
+  await page.locator("#visibleName").fill("");
+  await onboardingNext(page);
+  await popup(page).waitFor();
+  assert.match(await popup(page).innerText(), /Add the name families will see/);
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  await page.locator("#visibleName").fill("Coach Anna");
+  await onboardingNext(page);
+  await page.locator("#defaultHourlyRate").waitFor();
+  await page.getByRole("button", { name: "Back" }).click();
+  assert.equal(await page.locator("#visibleName").inputValue(), "Coach Anna", "Back keeps what was typed");
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.locator(".ob-overlay").waitFor({ state: "detached" });
+  assert.equal(fake.rows("coaches")[0].setup_completed, false, "skipping saves nothing");
+});
+
+test("Onboarding contact: email alone is enough; a Pro coach with both picks Email + text after agreeing to texts", async () => {
+  const fake = seedWorld();
+  fake.db.coaches[0].setup_completed = false; // Pro in the seed
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await page.getByRole("button", { name: "Get started" }).click();
+  await onboardingNext(page);
+  await page.locator("#defaultHourlyRate").fill("80");
+  await onboardingNext(page);
+
+  // Only the email (from sign-up): no choice to make.
+  assert.equal(await page.locator("#onboardingEmail").inputValue(), "edited@example.com");
+  await page.getByText("Billio will email you at edited@example.com.").waitFor();
+  assert.equal(await page.locator(".ob-option").count(), 0);
+
+  // A phone too: choose how.
+  await page.locator("#phoneNumber").fill("7195550100");
+  await page.locator(".ob-option", { hasText: "Email + text" }).click();
+  await onboardingNext(page);
+  await popup(page).waitFor();
+  assert.match(await popup(page).innerText(), /agree to texts/);
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  await page.locator(".ob-consent input").check();
+  await page.locator("#onboardingEmail").fill("anna@coach.com");
+  await onboardingNext(page);
+  await page.locator(".ob-option", { hasText: "Text message" }).click();
+  await onboardingNext(page);
+  await page.getByRole("button", { name: "Finish setup" }).click();
+
+  await waitFor(() => fake.rows("coaches")[0].setup_completed === true, "setup saved");
+  const coach = fake.rows("coaches")[0];
+  assert.equal(coach.preferred_communication, "both");
+  assert.equal(coach.preferred_invoice_delivery, "text");
+  assert.equal(coach.default_hourly_rate, 80);
+  assert.equal(coach.phone_number, "(719) 555-0100");
+  assert.equal(coach.sms_consent, true);
+  await waitFor(() => fake.rows("profiles")[0].email === "anna@coach.com", "contact email saved to the profile");
+});
+
+test("Onboarding rate: other rates can be added (name + amount) and are saved as the coach's rates", async () => {
+  const fake = seedWorld({ withProfile: false });
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.locator("#visibleName").fill("Coach Anna");
+  await onboardingNext(page);
+  await page.locator("#defaultHourlyRate").fill("75");
+  await page.getByRole("button", { name: /Charge different rates\?/ }).click();
+  await page.getByLabel("Rate 2 name").fill("Group lesson");
+  await page.getByLabel("Rate 2 amount").fill("40");
+  await page.getByRole("button", { name: "Add another rate" }).click();
+  await page.getByLabel("Rate 3 name").fill("Competition");
+  await onboardingNext(page);
+  await popup(page).waitFor();
+  assert.match(await popup(page).innerText(), /name and an amount, or remove it/);
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  await page.getByLabel("Rate 3 amount").fill("120");
+  await onboardingNext(page);
+  await onboardingNext(page); // contact (email from sign-up)
+  await onboardingNext(page); // invoices
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await waitFor(() => fake.rows("coaches").some((c) => c.setup_completed === true), "setup saved");
+  const coach = fake.rows("coaches").find((c) => c.setup_completed === true)!;
+  assert.equal(coach.default_hourly_rate, 75);
+  assert.deepEqual(coach.custom_rates, [{ name: "Group lesson", amount: 40 }, { name: "Competition", amount: 120 }]);
+});
+
+test("Onboarding contact: a Free coach with only a phone is asked for an email (texts are Pro)", async () => {
+  const fake = seedWorld({ withProfile: false });
+  app = await openApp(fake, "/dashboard");
+  const { page } = app;
+  await page.getByRole("button", { name: "Get started" }).click();
+  await page.locator("#visibleName").fill("Coach Anna");
+  await onboardingNext(page);
+  await page.locator("#defaultHourlyRate").fill("60");
+  await onboardingNext(page);
+  await page.locator("#onboardingEmail").fill("");
+  await page.locator("#phoneNumber").fill("7195550100");
+  assert.ok(await page.locator(".ob-option.locked", { hasText: "Text message" }).isVisible(), "texts shown as Pro");
+  await onboardingNext(page);
+  await popup(page).waitFor();
+  assert.match(await popup(page).innerText(), /Texts from Billio are a Pro feature\. Add your email/);
+  await popup(page).getByRole("button", { name: "OK" }).click();
+  await page.locator("#onboardingEmail").fill("anna@coach.com");
+  await onboardingNext(page);
+  await page.getByRole("heading", { name: "How should invoices reach families?" }).waitFor();
 });
 
 // ── Card payments (More → Payments) ─────────────────────────────────────────

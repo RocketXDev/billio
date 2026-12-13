@@ -1,0 +1,548 @@
+/* First-run setup (components/Onboarding). Phone (app or browser): full
+   screen. Computer: a centered card over the dimmed page. Everything inside
+   resets the global button/form styles (buttons.css, forms.css). */
+
+.ob-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  background: var(--card-bg);
+}
+
+.ob-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--card-bg);
+}
+
+.ob-screen button {
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* ── Top bar: back, progress, skip ── */
+.ob-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px 6px;
+}
+
+.ob-screen .ob-back {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--main-bg);
+  color: var(--main-text);
+  font-size: 15px;
+}
+
+.ob-progress {
+  flex: 1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--main-bg);
+  overflow: hidden;
+}
+
+.ob-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #4338ff, #3b33d9);
+  transition: width 0.35s ease;
+}
+
+.ob-screen .ob-skip {
+  flex-shrink: 0;
+  color: var(--secondary-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ── Content ── */
+.ob-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ob-body > .ob-step { flex-shrink: 0; }
+
+/* The welcome screen sits in the middle, not at the top with a gap below. */
+.ob-body > .ob-step--welcome { margin-block: auto; }
+
+.ob-step {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 22px 24px;
+}
+
+.ob-step-forward { animation: obInFromRight 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ob-step-back { animation: obInFromLeft 0.32s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+@keyframes obInFromRight {
+  from { opacity: 0; transform: translateX(40px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes obInFromLeft {
+  from { opacity: 0; transform: translateX(-40px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ob-step-forward,
+  .ob-step-back { animation: none; }
+  .ob-progress-fill { transition: none; }
+}
+
+.ob-head h2,
+.ob-welcome h2 {
+  margin: 0 0 8px;
+  color: var(--main-text);
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.8px;
+}
+
+.ob-head p,
+.ob-welcome p {
+  margin: 0;
+  color: var(--secondary-text);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* Welcome */
+.ob-welcome {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding-top: 8px;
+}
+
+.ob-welcome-logo {
+  width: 130px;
+  margin-bottom: 28px;
+}
+
+/* The picture has a lot of white space around the drawing: crop into it so
+   the drawing itself is bigger. */
+.ob-welcome-art {
+  width: 100%;
+  height: 270px;
+  margin: 0 auto 14px;
+  object-fit: cover;
+}
+
+/* Fields */
+.ob-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ob-field label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ob-optional {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--main-bg);
+  color: var(--secondary-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ob-field input,
+.ob-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--input-bg);
+  color: var(--main-text);
+  font-size: 16px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ob-field input {
+  height: 52px;
+  padding: 0 16px;
+}
+
+.ob-field textarea {
+  padding: 14px 16px;
+  resize: none;
+}
+
+.ob-field input:focus,
+.ob-field textarea:focus,
+.ob-rate:focus-within {
+  border-color: var(--primary-purple);
+  box-shadow: 0 0 0 4px rgba(59, 51, 217, 0.12);
+}
+
+/* Big rate field */
+.ob-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 18px 20px;
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  background: var(--input-bg);
+}
+
+.ob-rate span {
+  color: var(--secondary-text);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+.ob-rate input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--main-text);
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.5px;
+  outline: none;
+}
+
+.ob-rate small {
+  color: var(--secondary-text);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Other rates (optional) */
+.ob-screen .ob-extra-prompt {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1.5px dashed #c7d2fe;
+  border-radius: 16px;
+  background: #fafaff;
+  text-align: left;
+}
+
+.ob-extra-chevron {
+  flex-shrink: 0;
+  color: var(--secondary-text);
+  font-size: 13px;
+}
+
+.ob-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ob-extra-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ob-extra-row > input,
+.ob-extra-amount {
+  height: 48px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  background: var(--input-bg);
+}
+
+.ob-extra-row > input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 14px;
+  color: var(--main-text);
+  font-size: 16px;
+  outline: none;
+}
+
+.ob-extra-amount {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 104px;
+  flex-shrink: 0;
+  padding: 0 12px;
+}
+
+.ob-extra-amount span {
+  color: var(--secondary-text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ob-extra-amount input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--main-text);
+  font-size: 16px;
+  outline: none;
+}
+
+.ob-extra-row > input:focus,
+.ob-extra-amount:focus-within {
+  border-color: var(--primary-purple);
+  box-shadow: 0 0 0 4px rgba(59, 51, 217, 0.12);
+}
+
+.ob-screen .ob-extra-remove {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--main-bg);
+  color: var(--secondary-text);
+  font-size: 13px;
+}
+
+.ob-screen .ob-extra-add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 2px;
+  color: var(--primary-purple);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+/* Option cards (contact / invoices) */
+.ob-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ob-group-label {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.ob-screen .ob-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  background: var(--card-bg);
+  text-align: left;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.ob-screen .ob-option.active {
+  border-color: var(--primary-purple);
+  background: #f5f3ff;
+}
+
+.ob-screen .ob-option.locked {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ob-option-icon {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: #ede9fe;
+  color: var(--primary-purple);
+  font-size: 17px;
+}
+
+.ob-option-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ob-option-text strong {
+  color: var(--main-text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ob-option-text small {
+  overflow: hidden;
+  color: var(--secondary-text);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ob-option-check {
+  width: 22px;
+  flex-shrink: 0;
+  color: var(--primary-purple);
+  font-size: 20px;
+}
+
+.ob-option-pro {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--main-bg);
+  color: var(--secondary-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Payment chips */
+.ob-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.ob-screen .ob-chip {
+  height: 44px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--card-bg);
+  color: var(--main-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ob-screen .ob-chip.active {
+  border-color: var(--primary-purple);
+  background: #f5f3ff;
+  color: var(--primary-purple);
+}
+
+.ob-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--secondary-text);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.ob-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: #16a34a;
+}
+
+.ob-toggle,
+.ob-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--secondary-text);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.ob-toggle input,
+.ob-consent input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0 0;
+  accent-color: var(--primary-purple);
+}
+
+.ob-consent span { font-size: 12px; }
+
+/* ── Bottom button ── */
+.ob-footer {
+  padding: 12px 22px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--border);
+  background: var(--card-bg);
+}
+
+.ob-screen .ob-primary {
+  width: 100%;
+  height: 54px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #4338ff, #3b33d9);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  box-shadow: 0 10px 24px rgba(59, 51, 217, 0.28);
+}
+
+.ob-screen .ob-primary:disabled { opacity: 0.7; }
+
+/* ── Computer: a centered card ── */
+@media (min-width: 769px) {
+  .ob-overlay {
+    align-items: center;
+    padding: 32px;
+    background: rgba(15, 23, 42, 0.45);
+  }
+
+  .ob-screen {
+    width: 520px;
+    height: auto;
+    max-height: min(760px, calc(100vh - 64px));
+    border-radius: 28px;
+    overflow: hidden;
+    box-shadow: 0 30px 80px rgba(15, 23, 42, 0.28);
+  }
+
+  .ob-top { padding: 20px 24px 6px; }
+  .ob-step { padding: 22px 32px 28px; }
+  .ob-footer { padding: 16px 32px 22px; border-top: none; }
+}

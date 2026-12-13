@@ -44,5 +44,6 @@ import "../pages/Payments/Payments.css";
 import "../pages/Tutorials/Tutorials.css";
 import "../components/PageTour/PageTour.css";
 import "../pages/VirtualLessons/VirtualLessons.css";
+import "../components/Onboarding/Onboarding.css";
 // App Store app only (scoped to html.native-app); keep last.
 import "./native.css";

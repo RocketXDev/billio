@@ -126,3 +126,8 @@ html.native-app body::after {
   pointer-events: none;
   transition: height 0.35s cubic-bezier(0.38, 0.7, 0.125, 1);
 }
+
+/* First-run setup (components/Onboarding): full screen under the notch. */
+html.native-app .ob-top {
+  padding-top: calc(10px + var(--safe-top));
+}

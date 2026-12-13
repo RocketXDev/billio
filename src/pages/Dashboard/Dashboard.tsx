@@ -1,16 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../lib/supabaseClient";
+import Onboarding from "../../components/Onboarding/Onboarding";
 import { getSessionAllowOffline, isNetworkError, isOffline, readDashboardBoot, saveDashboardBoot, signInWaitingForConnection } from "../../lib/offline";
 import { ANY_TIME, compareLessonTimes } from "../../lib/lessonTime";
-import { formatUSPhoneInput } from "../../lib/phone";
 import { rememberSkippedDate, seriesSlotOf } from "../../lib/recurringSeries";
-import { askForPushOnce, canUseAppNotifications, communicationChoices, forgetPushToken } from "../../lib/push";
+import { askForPushOnce, forgetPushToken } from "../../lib/push";
 import { forgetAppStoreUser } from "../../lib/appStoreBilling";
 import { showError, showWarning } from "../../lib/notify";
 import { signOutIfAccountDeleted } from "../../lib/accountGone";
 import { findOrCreateStudentId } from "../../lib/students";
-import { normalizeVenmoHandle, normalizeZelleContact } from "../../lib/paymentOptions";
 import { cleanupInvoicesAfterLessonDelete } from "../../lib/invoiceSync";
 import { createNotificationOnce, deleteNotification, dismissNotificationsOfType, markNotificationRead, notificationLink, visibleNotifications } from "../../lib/notifications";
 import { fetchAllRows } from "../../lib/fetchAllRows";
@@ -27,7 +26,6 @@ import {
   FaFileInvoiceDollar,
   FaEllipsisH,
   FaTrash,
-  FaLock,
   FaRedoAlt,
   FaRegClock,
   FaGripVertical,
@@ -172,22 +170,18 @@ function QuickToolsDropSlot({ position, active }: { position: number; active: bo
 function Dashboard() {
   const [fullName, setFullName] = useState("");
   const [profileId, setProfileId] = useState("");
+  // Where Billio emails the coach (profiles.email); onboarding starts from it.
+  const [profileEmail, setProfileEmail] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [notifications, setNotifications] = useState<any[]>([]);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [coachId, setCoachId] = useState("");
-  const [visibleName, setVisibleName] = useState("");
-  const [defaultHourlyRate, setDefaultHourlyRate] = useState("");
-  const [bio, setBio] = useState("");
-  const [phoneNumber, setPhoneNumber] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [coachTimezone, setCoachTimezone] = useState("America/Denver");
 
   // Onboarding specific
-  const [preferredCommunication, setPreferredCommunication] = useState("email");
-  const [preferredInvoiceDelivery, setPreferredInvoiceDelivery] = useState("email");
 
   //Lessons and other functions
   const [showAddLesson, setShowAddLesson] = useState(false);
@@ -212,14 +206,8 @@ function Dashboard() {
   const [recurringEndDate, setRecurringEndDate] = useState("");
 
   // Coaches info
-  const [coachSmsConsent, setCoachSmsConsent] = useState(false);
   // Optional "How do parents pay you?" step. "other" (the default) saves
   // nothing — e.g. coaches paid at the rink's front desk.
-  const [onboardingPayMethod, setOnboardingPayMethod] = useState<"venmo" | "zelle" | "both" | "other">("other");
-  const [onboardingVenmo, setOnboardingVenmo] = useState("");
-  const [onboardingZelle, setOnboardingZelle] = useState("");
-  const [onboardingZelleName, setOnboardingZelleName] = useState("");
-  const [onboardingPayInMessages, setOnboardingPayInMessages] = useState(true);
 
   // Invoices
   const [isSaving, setIsSaving] = useState(false); 
@@ -488,6 +476,7 @@ function Dashboard() {
 
       setFullName(profileData.full_name);
       setProfileId(profileData.id);
+      setProfileEmail(profileData.email || user.email || "");
 
       // Create install prompt notification once
       await createInstallNotification(profileData.id);
@@ -777,92 +766,6 @@ function Dashboard() {
     setNotifications((prev) =>
       prev.filter((notification) => notification.id !== notificationId)
     );
-  }
-
-  async function handleSaveOnboarding(e: any) {
-    e.preventDefault();
-
-    if (!defaultHourlyRate || Number(defaultHourlyRate) <= 0) {
-    showWarning("Please enter your hourly rate before finishing setup.");
-    return;
-    }
-
-    if (!coachId) return;
-
-    // Optional payment details: blank fields are simply skipped; only
-    // something typed in the wrong format stops the save.
-    const wantsVenmo = onboardingPayMethod === "venmo" || onboardingPayMethod === "both";
-    const wantsZelle = onboardingPayMethod === "zelle" || onboardingPayMethod === "both";
-    const venmo = wantsVenmo ? normalizeVenmoHandle(onboardingVenmo) : { value: null, error: null };
-    const zelle = wantsZelle ? normalizeZelleContact(onboardingZelle) : { value: null, error: null };
-    if (venmo.error || zelle.error) {
-      showWarning((venmo.error || zelle.error)!);
-      return;
-    }
-
-    const { error } = await supabase
-      .from("coaches")
-      .update({
-        visible_name: visibleName,
-        default_hourly_rate: Number(defaultHourlyRate),
-        bio: bio || null,
-        phone_number: phoneNumber,
-        preferred_invoice_delivery: preferredInvoiceDelivery,
-        preferred_communication: preferredCommunication,
-        setup_completed: true,
-        sms_consent: coachSmsConsent,
-        sms_consent_at: coachSmsConsent ? new Date().toISOString() : null,
-        sms_consent_source: coachSmsConsent ? "coach_onboarding" : null,
-      })
-      .eq("id", coachId)
-      .select();
-
-    if (error) {
-      console.log("Onboarding save error:", error);
-      showError("save your setup", error);
-      return;
-    }
-
-    // Saved separately so a problem here never blocks finishing setup.
-    if (venmo.value || zelle.value) {
-      const { error: paymentError } = await supabase
-        .from("coaches")
-        .update({
-          venmo_handle: venmo.value,
-          zelle_contact: zelle.value,
-          zelle_name: zelle.value ? onboardingZelleName.trim() || null : null,
-          payment_in_messages: onboardingPayInMessages,
-        })
-        .eq("id", coachId);
-      if (paymentError) {
-        showError("save your Venmo/Zelle details — you can add them later in Settings", paymentError);
-      }
-    }
-
-    await supabase
-      .from("notifications")
-      .delete()
-      .eq("profile_id", profileId)
-      .eq("type", "onboarding");
-
-    // remove onboarding notification locally
-    setNotifications((prev) =>
-      prev.filter(
-        (notification) => notification.type !== "onboarding"
-      )
-    );
-
-    queryClient.invalidateQueries({ queryKey: ["coach-rates", coachId] });
-    // The notification choice also shows in Profile and Settings → Notifications.
-    queryClient.invalidateQueries({ queryKey: ["coach-profile", coachId] });
-    queryClient.invalidateQueries({ queryKey: ["coach-notification-settings", coachId] });
-    // App only: offer payment alerts before the walkthrough starts.
-    await askForPushOnce();
-    setShowOnboarding(false);
-  }
-
-  async function handleSkipOnboarding() {
-    setShowOnboarding(false);
   }
 
   // Today's date and current time in the coach's chosen timezone (falls back
@@ -1824,279 +1727,20 @@ function Dashboard() {
         </div>
       )}
 
-      {showOnboarding && (
-        <div className="onboarding-overlay">
-          <div className="onboarding-card">
-            <img
-              className="onboarding-logo"
-              src="/logo.png"
-              alt="Billio logo"
-            />
-
-            <img
-              className="onboarding-image"
-              src="/onboarding_logo.png"
-              alt="Coach onboarding"
-            />
-
-            <h2>Set up your coach, nanny, or instructor profile</h2>
-
-            <p>
-              Add a few details so Billio can help calculate {term.lowerPlural} and billing
-              faster.
-            </p>
-
-            <form
-              onSubmit={handleSaveOnboarding}
-              className="onboarding-form"
-            >
-              <div className="input-block">
-                <label htmlFor="visibleName">
-                  Visible Name
-                </label>
-
-                <input
-                  id="visibleName"
-                  type="text"
-                  value={visibleName}
-                  onChange={(e) => setVisibleName(e.target.value)}
-                  placeholder="Example: John Cool"
-                  required
-                />
-              </div>
-
-              <div className="input-block">
-                <label htmlFor="defaultHourlyRate">
-                  Default Hourly Rate
-                </label>
-
-                <div className="currency-input">
-                  <span>$</span>
-
-                  <input
-                    id="defaultHourlyRate"
-                    type="number"
-                    value={defaultHourlyRate}
-                    onChange={(e) => setDefaultHourlyRate(e.target.value)}
-                    placeholder="100"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div className="input-block">
-                <label>Billio Notifications</label>
-                <p className="onboarding-field-note">
-                  How should Billio contact you?
-                </p>
-
-                <div className="onboarding-choice-group">
-                  {communicationChoices(preferredCommunication).map((choice) => {
-                    const isLocked = !isPro && (choice === "text" || choice === "both");
-                    return (
-                      <div key={choice} className="lock-wrapper">
-                        <button
-                          type="button"
-                          className={`onboarding-choice ${preferredCommunication === choice ? "active" : ""}${isLocked ? " pro-locked-choice" : ""}`}
-                          onClick={async () => {
-                            if (isLocked) return;
-                            if (choice === "app" && !(await canUseAppNotifications())) return;
-                            setPreferredCommunication(choice);
-                          }}
-                          disabled={isLocked}
-                        >
-                          {choice === "email" ? "Email" : choice === "text" ? "Text Message" : choice === "both" ? "Email + Text" : "App Notifications"}
-                        </button>
-                        {isLocked && (
-                          <span className="pro-only-bubble">
-                            <FaLock style={{ fontSize: 8 }} /> Pro only
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="input-block">
-                <label>Invoice Delivery</label>
-                <p className="onboarding-field-note">
-                  How should invoices be sent to students?
-                </p>
-
-                <div className="onboarding-choice-group">
-                  {["email", "text", "both"].map((choice) => {
-                    const isLocked = !isPro && (choice === "text" || choice === "both");
-                    return (
-                      <div key={choice} className="lock-wrapper">
-                        <button
-                          type="button"
-                          className={`onboarding-choice ${preferredInvoiceDelivery === choice ? "active" : ""}${isLocked ? " pro-locked-choice" : ""}`}
-                          onClick={() => !isLocked && setPreferredInvoiceDelivery(choice)}
-                          disabled={isLocked}
-                        >
-                          {choice === "email" ? "Email" : choice === "text" ? "Text Message" : "Email + Text"}
-                        </button>
-                        {isLocked && (
-                          <span className="pro-only-bubble">
-                            <FaLock style={{ fontSize: 8 }} /> Pro only
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div className="input-block">
-                <label>How do parents pay you? (Optional)</label>
-                <p className="onboarding-field-note">
-                  Add Venmo or Zelle and parents see how to pay right on your invoices. Choose
-                  Other if you're paid another way — you can change this later in Settings.
-                </p>
-
-                <div className="onboarding-choice-group onboarding-pay-choices">
-                  {([
-                    ["venmo", "Venmo"],
-                    ["zelle", "Zelle"],
-                    ["both", "Both"],
-                    ["other", "Other"],
-                  ] as const).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={`onboarding-choice ${onboardingPayMethod === value ? "active" : ""}`}
-                      onClick={() => setOnboardingPayMethod(value)}
-                      aria-pressed={onboardingPayMethod === value}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                {(onboardingPayMethod === "venmo" || onboardingPayMethod === "both") && (
-                  <div className="onboarding-pay-field">
-                    <label htmlFor="onboardingVenmo">Venmo username</label>
-                    <input
-                      id="onboardingVenmo"
-                      type="text"
-                      value={onboardingVenmo}
-                      onChange={(e) => setOnboardingVenmo(e.target.value)}
-                      placeholder="@your-username"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                    />
-                  </div>
-                )}
-
-                {(onboardingPayMethod === "zelle" || onboardingPayMethod === "both") && (
-                  <>
-                    <div className="onboarding-pay-field">
-                      <label htmlFor="onboardingZelle">Zelle email or phone</label>
-                      <input
-                        id="onboardingZelle"
-                        type="text"
-                        inputMode="email"
-                        value={onboardingZelle}
-                        onChange={(e) => setOnboardingZelle(e.target.value)}
-                        placeholder="you@email.com or (555) 123-4567"
-                        autoCapitalize="none"
-                        autoCorrect="off"
-                        spellCheck={false}
-                      />
-                    </div>
-                    <div className="onboarding-pay-field">
-                      <label htmlFor="onboardingZelleName">Name on your Zelle account</label>
-                      <input
-                        id="onboardingZelleName"
-                        type="text"
-                        maxLength={60}
-                        value={onboardingZelleName}
-                        onChange={(e) => setOnboardingZelleName(e.target.value)}
-                        placeholder="So parents know they're paying the right person"
-                      />
-                    </div>
-                  </>
-                )}
-
-                {onboardingPayMethod !== "other" && (
-                  <label className="onboarding-pay-toggle">
-                    <input
-                      type="checkbox"
-                      checked={onboardingPayInMessages}
-                      onChange={(e) => setOnboardingPayInMessages(e.target.checked)}
-                    />
-                    <span>Also include in my invoice emails and texts</span>
-                  </label>
-                )}
-              </div>
-
-              <div className="input-block">
-                <label htmlFor="phoneNumber">
-                  Phone Number
-                </label>
-
-                <input
-                  id="phoneNumber"
-                  type="tel"
-                  value={phoneNumber}
-                  onChange={(e) => setPhoneNumber(formatUSPhoneInput(e.target.value))}
-                  placeholder="(719) 123-4567"
-                  required
-                />
-                <label className="sms-consent-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={coachSmsConsent}
-                    onChange={(e) => setCoachSmsConsent(e.target.checked)}
-                  />
-
-                  <span>
-                    I agree to receive transactional SMS messages from Billio about my account,
-                    invoice review reminders, billing notifications, and coaching-related app
-                    updates. Message frequency varies. Message and data rates may apply. Reply
-                    STOP to opt out. Reply HELP for help.{" "}
-                    <a href="/terms" target="_blank" rel="noreferrer">
-                      Terms
-                    </a>{" "}
-                    and{" "}
-                    <a href="/privacy" target="_blank" rel="noreferrer">
-                      Privacy Policy
-                    </a>
-                    .
-                  </span>
-                </label>
-              </div>
-
-              <div className="input-block">
-                <label htmlFor="bio">
-                  Bio (Optional)
-                </label>
-
-                <textarea
-                  id="bio"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Tell students a little about yourself..."
-                  rows={4}
-                />
-              </div>
-
-              <button type="submit">
-                Finish Setup
-              </button>
-
-              <button
-                type="button"
-                className="onboarding-skip"
-                onClick={handleSkipOnboarding}
-              >
-                Skip for now
-              </button>
-            </form>
-          </div>
-        </div>
+      {showOnboarding && coachId && (
+        <Onboarding
+          coachId={coachId}
+          profileId={profileId}
+          isPro={isPro}
+          term={term}
+          initialName={fullName}
+          initialEmail={profileEmail}
+          onDone={() => {
+            setNotifications((prev) => prev.filter((notification) => notification.type !== "onboarding"));
+            setShowOnboarding(false);
+          }}
+          onSkip={() => setShowOnboarding(false)}
+        />
       )}
 
       {showAddLesson && (

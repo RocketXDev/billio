@@ -1917,3 +1917,10 @@
   transform: none;
   margin-left: 4px;
 }
+
+/* Add lesson → Group Class: a long label ends in "…" instead of overflowing. */
+#groupClassSelect {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

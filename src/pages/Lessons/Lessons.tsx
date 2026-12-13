@@ -29,6 +29,7 @@ import { findOrCreateStudentId, resolveStudentIds } from "../../lib/students";
 import { cleanupInvoicesAfterLessonDelete, syncInvoiceStatusFromLesson } from "../../lib/invoiceSync";
 import { lessonMonthQuery, monthOf, shiftMonth } from "../../lib/lessonRange";
 import { ANY_TIME, compareLessonTimes } from "../../lib/lessonTime";
+import { groupClassLabel } from "../../lib/groupLabel";
 import ImportLessons from "./ImportLessons";
 import { createLessonRoom, joinLink, sendVideoInvite, virtualLessonsEnabledFor } from "../../lib/virtualLessons";
 import { rememberSkippedDate, seriesOccurrences, seriesSlotOf, stopSeries, todayString, writeSeriesLessons } from "../../lib/recurringSeries";
@@ -2388,7 +2389,7 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                     <option value="new">+ New Group Class</option>
                     {groupClasses.map((group: any) => (
                       <option key={group.id} value={group.id}>
-                        {group.title || `Group ${term.singular}`} ({(group.group_lesson_students || []).length} students)
+                        {groupClassLabel(group, `Group ${term.singular}`)}
                       </option>
                     ))}
                   </select>

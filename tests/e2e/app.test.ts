@@ -1068,6 +1068,27 @@ test("Free: Start timer on a lesson is a Pro feature", async () => {
   await page.waitForURL(/\/upgrade$/);
 });
 
+test("Add lesson → Make Group names existing group classes by their students", async () => {
+  const fake = seedWorld();
+  fake.db.group_lessons.push({ ...fake.db.group_lessons[0], id: "group-2", title: null });
+  fake.db.group_lesson_students.push(
+    { id: "gls-3", group_lesson_id: "group-2", student_id: "student-1" },
+    { id: "gls-4", group_lesson_id: "group-2", student_id: "student-2" },
+    { id: "gls-5", group_lesson_id: "group-2", student_id: "student-3" },
+  );
+  app = await openApp(fake, "/lessons");
+  const { page } = app;
+  await openAddLessonForm(page);
+  await page.locator(".lesson-recurring-toggle-row", { hasText: "Make Group" }).locator(".lesson-recurring-toggle-btn").click();
+  const options = page.locator("#groupClassSelect option");
+  await options.nth(2).waitFor({ state: "attached" });
+  assert.deepEqual(await options.allInnerTexts(), [
+    "+ New Group Class",
+    "Teen Squad · Noah Diaz, Zoe Diaz",
+    "Ava Parker, Liam Chen…",
+  ]);
+});
+
 // ── Earnings: weekly ────────────────────────────────────────────────────────
 
 test("Earnings shows each week of the month: earned, paid and scheduled, and other months", async () => {

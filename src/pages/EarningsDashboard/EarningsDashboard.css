@@ -359,6 +359,126 @@
   margin: 0;
 }
 
+/* ── Weekly earnings (weeks of one month) ── */
+.ed-weeks { padding: 4px 16px 14px; }
+
+.ed-weeks-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0 6px;
+}
+
+.ed-weeks-nav strong {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--main-text);
+}
+
+.ed-weeks-nav button {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--main-bg);
+  color: var(--main-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.ed-weeks-nav button:disabled { opacity: 0.35; cursor: default; }
+
+.ed-week-row {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ed-week-row.current .ed-name-amount-row strong { color: var(--primary-purple); }
+/* Later weeks: scheduled, not earned yet. */
+.ed-week-row.future .ed-name-amount-row span { color: var(--secondary-text); }
+
+.ed-week-row p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--secondary-text);
+}
+
+.ed-week-tag {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: var(--primary-purple);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+
+.ed-week-track {
+  display: flex;
+  width: 100%;
+  height: 8px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  background: var(--main-bg);
+  overflow: hidden;
+}
+
+.ed-week-paid { background: #22c55e; }
+.ed-week-unpaid { background: #a5b4fc; }
+.ed-week-scheduled {
+  background: repeating-linear-gradient(135deg, #e2e8f0 0 4px, #f1f5f9 4px 8px);
+}
+
+.ed-weeks-total {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 12px 0 4px;
+}
+
+.ed-weeks-total span {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.ed-weeks-total strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--main-text);
+}
+
+.ed-weeks-total small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary-text);
+}
+
+.ed-weeks-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 6px;
+  font-size: 11px;
+  color: var(--secondary-text);
+}
+
+.ed-weeks-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+.ed-weeks-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
 /* ── Type rows ── */
 .ed-type-row {
   display: flex;

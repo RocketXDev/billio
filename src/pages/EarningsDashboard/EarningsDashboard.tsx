@@ -5,11 +5,14 @@ import {
   FaArrowLeft, FaHome, FaCalendarAlt, FaUsers,
   FaFileInvoiceDollar, FaEllipsisH, FaTrophy,
   FaChartBar, FaExclamationCircle, FaFileCsv,
+  FaChevronLeft, FaChevronRight, FaCalendarWeek,
 } from "react-icons/fa";
 import { supabase } from "../../lib/supabaseClient";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
 import ExportRecordsDialog from "./ExportRecordsDialog";
+import { lessonMonthQuery, shiftMonth } from "../../lib/lessonRange";
+import { weeklyEarnings } from "../../lib/weeklyEarnings";
 import "./EarningsDashboard.css";
 
 export default function EarningsDashboard() {
@@ -18,6 +21,11 @@ export default function EarningsDashboard() {
   const term = useLessonTerm();
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null);
   const [showExport, setShowExport] = useState(false);
+  // Weekly breakdown: this month to start with; the arrows, or a month
+  // picked in the Monthly Revenue chart, switch it.
+  const todayString = new Date().toLocaleDateString("en-CA");
+  const currentMonth = todayString.slice(0, 7);
+  const [weekMonth, setWeekMonth] = useState(currentMonth);
 
   useEffect(() => { if (!coachId && !identityLoading) navigate("/login"); }, [coachId, identityLoading]);
 
@@ -43,6 +51,12 @@ export default function EarningsDashboard() {
         byType: { type: string; amount: number }[];
       };
     },
+    enabled: !!coachId,
+  });
+
+  // The month's lessons, the same query (and cache) as the Lessons page.
+  const { data: weekMonthLessons, isLoading: weeksLoading } = useQuery({
+    ...lessonMonthQuery(coachId, weekMonth),
     enabled: !!coachId,
   });
 
@@ -92,6 +106,17 @@ export default function EarningsDashboard() {
   const selectedMonthData = selectedMonth
     ? monthlyData.find(m => m.key === selectedMonth) ?? null
     : null;
+
+  // ── Weeks of the chosen month ──
+  const weeks = weeklyEarnings(weekMonth, weekMonthLessons ?? [], todayString);
+  const maxWeek = Math.max(...weeks.map((w) => w.taught + w.scheduled), 1);
+  const weekMonthTaught = weeks.reduce((sum, w) => sum + w.taught, 0);
+  const weekMonthPaid = weeks.reduce((sum, w) => sum + w.paid, 0);
+  const weekMonthScheduled = weeks.reduce((sum, w) => sum + w.scheduled, 0);
+  const [weekYear, weekMonthNumber] = weekMonth.split("-").map(Number);
+  const weekMonthLabel = new Date(weekYear, weekMonthNumber - 1, 1)
+    .toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const lastWeekMonth = shiftMonth(currentMonth, 2);
 
   // ── Top students ──
   const topStudents = summary?.topStudents ?? [];
@@ -168,6 +193,85 @@ export default function EarningsDashboard() {
             <strong>{fmt(thisMonthAvgWeekly)}</strong>
             <p>per week</p>
           </div>
+        </div>
+
+        {/* ── Weeks of a month ── */}
+        <div className="ed-section-label">
+          <FaCalendarWeek style={{ marginRight: 6, fontSize: 12 }} />
+          Weekly
+        </div>
+        <div className="ed-group-card ed-weeks" data-testid="weekly-earnings">
+          <div className="ed-weeks-nav">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setWeekMonth((m) => shiftMonth(m, -1))}
+            >
+              <FaChevronLeft />
+            </button>
+            <strong>{weekMonthLabel}</strong>
+            <button
+              type="button"
+              aria-label="Next month"
+              disabled={weekMonth >= lastWeekMonth}
+              onClick={() => setWeekMonth((m) => shiftMonth(m, 1))}
+            >
+              <FaChevronRight />
+            </button>
+          </div>
+
+          {weeksLoading ? (
+            <div className="billio-mini-spinner" style={{ margin: "18px auto" }} />
+          ) : (
+            <>
+              {weeks.map((w) => {
+                const unpaid = Math.max(0, w.taught - w.paid);
+                const nothing = w.taughtCount === 0 && w.scheduledCount === 0;
+                return (
+                  <div key={w.from} className={`ed-week-row${w.isCurrent ? " current" : ""}${w.isFuture ? " future" : ""}`}>
+                    <div className="ed-name-amount-row">
+                      <strong>
+                        {w.label}
+                        {w.isCurrent && <span className="ed-week-tag">This week</span>}
+                      </strong>
+                      <span>{w.isFuture ? (w.scheduled > 0 ? fmtDec(w.scheduled) : "—") : fmtDec(w.taught)}</span>
+                    </div>
+                    <div className="ed-week-track">
+                      <div className="ed-week-paid" style={{ width: `${(w.paid / maxWeek) * 100}%` }} />
+                      <div className="ed-week-unpaid" style={{ width: `${(unpaid / maxWeek) * 100}%` }} />
+                      <div className="ed-week-scheduled" style={{ width: `${(w.scheduled / maxWeek) * 100}%` }} />
+                    </div>
+                    <p>
+                      {nothing
+                        ? w.isFuture ? "Nothing scheduled yet" : `No ${term.lowerPlural}`
+                        : [
+                            w.taughtCount > 0 && `${w.taughtCount} ${w.taughtCount === 1 ? term.lower : term.lowerPlural}`,
+                            w.paid > 0 && `${fmtDec(w.paid)} paid`,
+                            w.scheduledCount > 0 &&
+                              (w.isFuture
+                                ? `${w.scheduledCount} scheduled`
+                                : `${w.scheduledCount} more scheduled (${fmtDec(w.scheduled)})`),
+                          ].filter(Boolean).join(" · ")}
+                    </p>
+                  </div>
+                );
+              })}
+
+              <div className="ed-weeks-total">
+                <span>{weekMonth > currentMonth ? "Scheduled this month" : weekMonth === currentMonth ? "Month so far" : "Month total"}</span>
+                <strong>
+                  {fmtDec(weekMonth > currentMonth ? weekMonthScheduled : weekMonthTaught)}
+                  {weekMonth <= currentMonth && <small> ({fmtDec(weekMonthPaid)} paid)</small>}
+                </strong>
+              </div>
+
+              <div className="ed-weeks-legend">
+                <span><i className="ed-week-paid" /> Paid</span>
+                <span><i className="ed-week-unpaid" /> Not paid yet</span>
+                <span><i className="ed-week-scheduled" /> Scheduled</span>
+              </div>
+            </>
+          )}
         </div>
 
         {/* ── YTD ── */}
@@ -260,7 +364,10 @@ export default function EarningsDashboard() {
               const isSelected = m.key === selectedMonth;
               return (
                 <button key={m.key} type="button" className="ed-bar-col"
-                  onClick={() => setSelectedMonth(isSelected ? null : m.key)}>
+                  onClick={() => {
+                    setSelectedMonth(isSelected ? null : m.key);
+                    if (!isSelected) setWeekMonth(m.key);
+                  }}>
                   <div className="ed-bar-track">
                     <div className={`ed-bar-fill${isCurrent ? " current" : ""}${isSelected ? " selected" : ""}`}
                       style={{ height: `${Math.max(heightPct, m.revenue > 0 ? 3 : 0)}%` }} />

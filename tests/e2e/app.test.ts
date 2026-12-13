@@ -1068,6 +1068,45 @@ test("Free: Start timer on a lesson is a Pro feature", async () => {
   await page.waitForURL(/\/upgrade$/);
 });
 
+// ── Earnings: weekly ────────────────────────────────────────────────────────
+
+test("Earnings shows each week of the month: earned, paid and scheduled, and other months", async () => {
+  const fake = seedWorld();
+  const base = fake.db.lessons.find((l: any) => l.id === "lesson-today");
+  const at = (id: string, date: string, rate: number, billing_status = "unbilled") =>
+    ({ ...base, id, lesson_date: date, rate, hourly_rate: rate, billing_status, group_lesson_id: null });
+  // Today is Wed Oct 14 2026; October starts on a Thursday.
+  fake.db.lessons = [
+    at("w1", "2026-10-01", 50, "paid"),
+    at("w2a", "2026-10-06", 60, "billed"),
+    at("w2b", "2026-10-07", 40, "paid"),
+    at("w3a", "2026-10-14", 60),
+    at("w3b", "2026-10-16", 70),
+    at("w5", "2026-10-27", 80),
+    at("sep", "2026-09-15", 30, "paid"),
+  ];
+  app = await openApp(fake, "/earnings-dashboard");
+  const { page } = app;
+  const card = page.getByTestId("weekly-earnings");
+  await card.getByText("October 2026").waitFor();
+  const rows = card.locator(".ed-week-row");
+  await rows.nth(4).waitFor();
+  const text = await rows.allInnerTexts();
+  assert.equal(text.length, 5);
+  assert.match(text[0], /Oct 1 – 4[\s\S]*\$50\.00[\s\S]*1 lesson · \$50\.00 paid/);
+  assert.match(text[1], /Oct 5 – 11[\s\S]*\$100\.00[\s\S]*2 lessons · \$40\.00 paid/);
+  assert.match(text[2], /Oct 12 – 18[\s\S]*This week[\s\S]*\$60\.00[\s\S]*1 lesson · 1 more scheduled \(\$70\.00\)/);
+  assert.doesNotMatch(text[2], /\$0\.00 paid/, "nothing paid yet isn't spelled out");
+  assert.match(text[3], /Oct 19 – 25[\s\S]*—[\s\S]*Nothing scheduled yet/);
+  assert.match(text[4], /Oct 26 – 31[\s\S]*\$80\.00[\s\S]*1 scheduled/);
+  assert.match(await card.locator(".ed-weeks-total").innerText(), /Month so far[\s\S]*\$210\.00 \(\$90\.00 paid\)/);
+
+  await card.getByRole("button", { name: "Previous month" }).click();
+  await card.getByText("September 2026").waitFor();
+  await card.locator(".ed-week-row", { hasText: "Sep 14 – 20" }).filter({ hasText: "$30.00" }).waitFor();
+  assert.match(await card.locator(".ed-weeks-total").innerText(), /Month total[\s\S]*\$30\.00/);
+});
+
 // ── Lessons date-range loading ──────────────────────────────────────────────
 
 test("Lessons page loads by month and shows lessons after moving to the next month", async () => {

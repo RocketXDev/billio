@@ -335,6 +335,9 @@ function Upgrade() {
   const isAppleBilled = billingSource === "apple";
   const isComped =
     subscriptionStatus === "comped" || (!stripeSubscriptionId && !isAppleBilled && !!periodEndDate);
+  // In the app Apple decides about the free trial too (once per Apple ID), so
+  // it's only promised there when the App Store offer includes it.
+  const showTrial = trialEligible && (!isNativeApp || !!appleOffer?.trial);
   // Apple's localized price inside the app; the website keeps its own.
   const proPrice = isNativeApp && appleOffer ? appleOffer.price : PRO_PRICE;
 
@@ -374,7 +377,7 @@ function Upgrade() {
           <h1 className="up-title">
             {isPro
               ? "You're on Pro!"
-              : trialEligible
+              : showTrial
               ? coachName
                 ? `Try Pro free for ${TRIAL_DAYS} days, ${coachName}`
                 : `Try Pro free for ${TRIAL_DAYS} days`
@@ -450,7 +453,7 @@ function Upgrade() {
                 <strong className="up-pro-price-num">{proPrice}</strong>
                 <span className="up-pro-price-period">/ mo</span>
               </div>
-              {trialEligible && (!isNativeApp || !!appleOffer?.trial) && (
+              {showTrial && (
                 <div className="up-trial-note">
                   First {TRIAL_DAYS} days free
                 </div>

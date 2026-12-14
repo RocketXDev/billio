@@ -44,7 +44,7 @@ async function ready(coachId: string) {
 export type ProOffer = {
   /** Apple's localized price, e.g. "$9.99". */
   price: string;
-  /** e.g. "1 month free", when this coach gets the free trial. */
+  /** e.g. "1 month free", when this coach and Apple ID get the free trial. */
   trial: string | null;
   // The RevenueCat package to buy (kept opaque here).
   pkg: unknown;
@@ -68,11 +68,30 @@ export async function loadProOffer(coachId: string, trialUsed: boolean): Promise
   const pkg = offering?.monthly ?? offering?.availablePackages[0];
   if (!pkg) return null;
   const product = pkg.product;
+  const trial = trialUsed ? null : describeTrial(product.introPrice as never);
   return {
     price: product.priceString,
-    trial: trialUsed ? null : describeTrial(product.introPrice as never),
+    trial: trial && (await appleGivesTrial(coachId, product.identifier)) ? trial : null,
     pkg,
   };
+}
+
+/**
+ * Apple gives the free trial once per Apple ID, whatever the Billio account:
+ * someone who had it on another account pays from day one. Only promise it
+ * when Apple says yes; when it can't say, show the normal price (RevenueCat's
+ * advice), and Apple's own sheet still shows a trial if there is one.
+ */
+async function appleGivesTrial(coachId: string, productId: string) {
+  const ELIGIBLE = 2; // INTRO_ELIGIBILITY_STATUS_ELIGIBLE
+  try {
+    const { Purchases } = await ready(coachId);
+    const result = await Purchases.checkTrialOrIntroductoryPriceEligibility({ productIdentifiers: [productId] });
+    return Number(result[productId]?.status) === ELIGIBLE;
+  } catch (error) {
+    console.warn("Couldn't check the free trial with Apple:", error);
+    return false;
+  }
 }
 
 /**

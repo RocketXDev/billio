@@ -10,6 +10,7 @@ import { haptic, isNativeApp } from "../../lib/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import {
+  PurchaseConnectionError,
   appStoreBillingAvailable,
   buyPro,
   loadProOffer,
@@ -95,6 +96,7 @@ function Upgrade() {
   const [trialUsed, setTrialUsed] = useState(false);
 
   // App Store app: Apple's price and the purchase state.
+  const [appleOfferTry, setAppleOfferTry] = useState(0); // "Try again"
   const { coachId } = useCoachIdentity();
   const queryClient = useQueryClient();
   const [appleOffer, setAppleOffer] = useState<ProOffer | null>(null);
@@ -160,20 +162,28 @@ function Upgrade() {
     if (!appStoreBillingAvailable || !coachId || isPro || trialLoading) return;
     let cancelled = false;
     setAppleOfferFailed(false);
-    loadProOffer(coachId, trialUsed)
-      .then((offer) => {
+    void (async () => {
+      // A dropped connection shouldn't leave the page without a button.
+      for (const delay of [0, 1500, 4000]) {
+        if (delay) await new Promise((resolve) => setTimeout(resolve, delay));
         if (cancelled) return;
-        setAppleOffer(offer);
-        if (!offer) setAppleOfferFailed(true);
-      })
-      .catch((err) => {
-        console.warn("Couldn't load the App Store price:", err);
-        if (!cancelled) setAppleOfferFailed(true);
-      });
+        try {
+          const offer = await loadProOffer(coachId, trialUsed);
+          if (cancelled) return;
+          if (offer) {
+            setAppleOffer(offer);
+            return;
+          }
+        } catch (err) {
+          console.warn("Couldn't load the App Store price:", err);
+        }
+      }
+      if (!cancelled) setAppleOfferFailed(true);
+    })();
     return () => {
       cancelled = true;
     };
-  }, [coachId, isPro, trialLoading, trialUsed]);
+  }, [coachId, isPro, trialLoading, trialUsed, appleOfferTry]);
 
   // After an Apple purchase or restore: the server asks RevenueCat and
   // switches Pro on (sync-apple-subscription); RevenueCat's webhook does it
@@ -220,6 +230,14 @@ function Upgrade() {
         );
       }
     } catch (err) {
+      if (err instanceof PurchaseConnectionError) {
+        console.error("App Store purchase, connection lost:", err.cause);
+        showErrorMessage(
+          "The App Store didn't answer",
+          "The connection dropped for a moment. Tap the button to try again: you can't be charged twice for the same subscription.",
+        );
+        return;
+      }
       showError("complete the purchase", err);
     } finally {
       setApplePurchasing(false);
@@ -516,9 +534,16 @@ function Upgrade() {
                 </button>
               </>
             ) : appleOfferFailed || !appStoreBillingAvailable ? (
-              <p className="up-disclaimer">
-                Subscriptions aren't available right now. Please check your connection and try again.
-              </p>
+              <>
+                <p className="up-disclaimer">
+                  Subscriptions aren't available right now. Please check your connection and try again.
+                </p>
+                {appStoreBillingAvailable && (
+                  <button type="button" className="up-restore-btn" onClick={() => setAppleOfferTry((n) => n + 1)}>
+                    Try again
+                  </button>
+                )}
+              </>
             ) : (
               <p className="up-disclaimer">Loading the App Store price...</p>
             )}

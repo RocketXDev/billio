@@ -14,6 +14,9 @@
 
 import { isNativeApp } from "./native";
 import { supabase } from "./supabaseClient";
+import { isCancellation, purchaseWithRecovery, type ProCheck, type PurchaseOutcome } from "./purchaseRecovery";
+
+export { PurchaseConnectionError, type PurchaseOutcome } from "./purchaseRecovery";
 
 const apiKey: string = import.meta.env.VITE_REVENUECAT_IOS_KEY ?? "";
 const purchasesModule = () => import("@revenuecat/purchases-capacitor");
@@ -72,24 +75,22 @@ export async function loadProOffer(coachId: string, trialUsed: boolean): Promise
   };
 }
 
-export type PurchaseOutcome = "purchased" | "cancelled";
-
 /**
  * Shows Apple's purchase sheet. Throws on real errors; cancelling isn't one.
  * A "cancel" still counts as bought when Pro is in fact active: Apple can
  * report one when the Apple ID already has the subscription, or when its
- * sign-in prompt interrupted the purchase.
+ * sign-in prompt interrupted the purchase. A dropped connection is recovered
+ * from (purchaseRecovery.ts); PurchaseConnectionError when it can't be.
  */
 export async function buyPro(coachId: string, offer: ProOffer): Promise<PurchaseOutcome> {
-  const { Purchases } = await ready(coachId);
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await Purchases.purchasePackage({ aPackage: offer.pkg as any });
-    return "purchased";
-  } catch (error) {
-    if (!isCancellation(error)) throw error;
-    return (await hasProOnApple(coachId)) ? "purchased" : "cancelled";
-  }
+  return purchaseWithRecovery({
+    purchase: async () => {
+      const { Purchases } = await ready(coachId);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await Purchases.purchasePackage({ aPackage: offer.pkg as any });
+    },
+    checkPro: () => checkProOnApple(coachId),
+  });
 }
 
 /**
@@ -98,16 +99,20 @@ export async function buyPro(coachId: string, offer: ProOffer): Promise<Purchase
  * still have that subscription on another Billio account (one deleted since,
  * say). Sending this phone's purchases to RevenueCat first (no Apple prompt)
  * moves it to this coach, as "Restore purchases" would: the coach tapped
- * Subscribe, and the Apple ID already pays for Pro.
+ * Subscribe, and the Apple ID already pays for Pro. It also reports a purchase
+ * whose own report was lost with the connection.
  */
-async function hasProOnApple(coachId: string) {
+async function checkProOnApple(coachId: string): Promise<ProCheck> {
   try {
     const { Purchases } = await ready(coachId);
-    await Purchases.syncPurchases().catch((error: unknown) => console.warn("Couldn't sync App Store purchases:", error));
+    await Purchases.syncPurchases();
     const { customerInfo } = await Purchases.getCustomerInfo();
-    return Boolean(customerInfo.entitlements.active["pro"]);
-  } catch {
-    return false;
+    return customerInfo.entitlements.active["pro"] ? "active" : "none";
+  } catch (error) {
+    console.warn("Couldn't sync App Store purchases:", error);
+    // The report may have arrived and only the answer got lost: Billio's
+    // server can ask RevenueCat without this phone's connection to it.
+    return (await syncAppleSubscription()) ? "active" : "unreachable";
   }
 }
 
@@ -184,14 +189,4 @@ export async function forgetAppStoreUser() {
     // Already anonymous, or offline: the next sign-in logs in again anyway.
   }
   configuredFor = null;
-}
-
-function isCancellation(error: unknown) {
-  const e = error as { userCancelled?: boolean | null; code?: string | number; message?: string } | null;
-  return Boolean(
-    e?.userCancelled ||
-      e?.code === "1" ||
-      e?.code === 1 ||
-      /cancel/i.test(e?.message ?? ""),
-  );
 }

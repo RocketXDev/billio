@@ -1854,6 +1854,33 @@ test("Onboarding: picking Venmo but leaving it blank still finishes, without a w
   assert.equal(paymentWrites(fake).length, 0);
 });
 
+test("Delete account: shows it's working and can't be pressed twice; a failure brings the form back", async () => {
+  const fake = seedWorld();
+  let answer: (body: unknown) => void = () => undefined;
+  fake.functionResponses["delete-account"] = () => new Promise((resolve) => { answer = resolve; });
+  app = await openApp(fake, "/settings");
+  const { page } = app;
+  const calls = () => fake.requests("POST", "fn:delete-account").length;
+  await page.getByText("Delete Account", { exact: true }).first().click();
+  const field = page.getByLabel("Type DELETE to confirm");
+  const button = page.getByRole("button", { name: "Delete", exact: true });
+  assert.equal(await button.isDisabled(), true, "needs the word first");
+  await field.fill("DELETE");
+  await button.click();
+  await page.getByText("Deleting your account…").waitFor();
+  assert.equal(await button.count(), 0, "nothing left to press");
+  await page.locator(".billio-confirm-overlay").click({ position: { x: 5, y: 5 } });
+  assert.ok(await page.getByText("Deleting your account…").isVisible(), "can't be dismissed while deleting");
+  await waitFor(() => calls() === 1, "delete requested");
+
+  answer({ error: "nope" });
+  await page.getByText(/Something went wrong/).waitFor();
+  await button.click();
+  await waitFor(() => calls() === 2, "second try");
+  answer({ success: true });
+  await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
+});
+
 test("Onboarding: one question per screen, with Back, a progress bar, and the name from sign-up", async () => {
   const fake = seedWorld();
   fake.db.coaches[0].setup_completed = false;

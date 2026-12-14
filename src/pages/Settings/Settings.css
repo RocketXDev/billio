@@ -487,3 +487,10 @@
     font-size: 16px;
   }
 }
+
+/* Delete Account: while it's being deleted. */
+.settings-deleting { padding: 14px 0 4px; }
+.settings-deleting p { margin-bottom: 8px; }
+
+/* Keeps Cancel / Delete in view below the field when the keyboard is up. */
+.settings-delete-input { scroll-margin-bottom: 96px; }

@@ -150,6 +150,11 @@
   border-radius: 28px;
   padding: 28px 22px;
   text-align: center;
+  /* A long message on a small screen (or above the keyboard) scrolls inside
+     the card instead of spilling out of it. */
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .billio-confirm-icon {

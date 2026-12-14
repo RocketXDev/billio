@@ -131,3 +131,34 @@ html.native-app body::after {
 html.native-app .ob-top {
   padding-top: calc(10px + var(--safe-top));
 }
+
+/* It already fills the screen, so unlike a bottom sheet it needs no gap at the
+   top: its button sits right above the keyboard (and needs no room for the
+   home bar there). */
+html.native-app .kb-lift-sheet > .ob-screen {
+  max-height: none;
+}
+
+html.native-app .ob-footer {
+  transition: padding-bottom 0.35s cubic-bezier(0.38, 0.7, 0.125, 1);
+}
+
+html.native-app.keyboard-open .ob-footer {
+  padding-bottom: 12px;
+}
+
+/* A confirmation window being typed in uses the room between the clock and
+   the keyboard (its card scrolls inside, styles/layout.css). */
+html.native-app .kb-lift.billio-confirm-overlay {
+  padding-top: calc(var(--safe-top) + 8px);
+  padding-bottom: calc(var(--kb, 0px) + 12px);
+}
+
+html.native-app .kb-lift-sheet > .billio-confirm-card {
+  max-height: 100%;
+}
+
+/* Less picture, more room to type there. */
+html.native-app.keyboard-open .kb-lift .billio-confirm-icon {
+  display: none;
+}

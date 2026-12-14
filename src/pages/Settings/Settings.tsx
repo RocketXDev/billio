@@ -399,8 +399,8 @@ export default function Settings() {
   }
 
     async function handleDeleteAccount() {
-        if (deleteConfirmText !== "DELETE") return;
-        setDeleting(false);
+        if (deleteConfirmText !== "DELETE" || deleting) return;
+        setDeleting(true); // stays on until the page changes, or an error
         setDeleteError("");
 
         const { data, error } = await supabase.functions.invoke("delete-account");
@@ -928,8 +928,16 @@ export default function Settings() {
 
       {/* Delete confirm modal */}
       {showDeleteConfirm && (
-        <div className="billio-confirm-overlay" onClick={() => setShowDeleteConfirm(false)}>
+        <div className="billio-confirm-overlay" onClick={() => { if (!deleting) setShowDeleteConfirm(false); }}>
           <div className="billio-confirm-card" onClick={(e) => e.stopPropagation()}>
+            {deleting ? (
+              <div className="settings-deleting" role="status">
+                <div className="billio-mini-spinner" />
+                <h2>Deleting your account…</h2>
+                <p>This can take a few seconds. Please keep Billio open.</p>
+              </div>
+            ) : (
+            <>
             <div className="billio-confirm-icon">
               <FaTrash />
             </div>
@@ -953,7 +961,12 @@ export default function Settings() {
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
               placeholder="DELETE"
-              className="settings-input"
+              className="settings-input settings-delete-input"
+              aria-label="Type DELETE to confirm"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              autoComplete="off"
+              spellCheck={false}
               style={{ marginBottom: 16, marginTop: 8 }}
             />
             <div className="billio-confirm-actions">
@@ -967,16 +980,18 @@ export default function Settings() {
               <button
                 type="button"
                 className="billio-danger-btn"
-                disabled={deleteConfirmText !== "DELETE" || deleting}
+                disabled={deleteConfirmText !== "DELETE"}
                 onClick={handleDeleteAccount}
               >
-                {deleting ? "Deleting..." : "Delete"}
+                Delete
               </button>
             </div>
             {deleteError && (
                 <p className="settings-msg error" style={{ marginBottom: 5, marginTop: 12 }}>
                     {deleteError}
                 </p>
+            )}
+            </>
             )}
           </div>
         </div>

@@ -1,4 +1,5 @@
-// Buying Pro through Apple when the connection drops for a moment.
+// Buying Pro through Apple when the connection drops for a moment, or the
+// App Store's check fails once (see isRetryableStoreError).
 //
 // RevenueCat reports the same "network connection was lost" error for two
 // different things, and doesn't retry either:
@@ -14,7 +15,7 @@
 export type ProCheck = "active" | "none" | "unreachable";
 export type PurchaseOutcome = "purchased" | "cancelled";
 
-/** The purchase failed because of the connection, also after trying again. */
+/** The purchase didn't finish (connection or the App Store's check), also after trying again. */
 export class PurchaseConnectionError extends Error {
   constructor(cause: unknown) {
     super("The App Store connection was lost.");
@@ -37,6 +38,18 @@ export function isConnectionError(error: unknown) {
   return code === "10" || code === "35" || /network|connection (was lost|appears)|timed out/i.test(e?.message ?? "");
 }
 
+/**
+ * Worth looking for the subscription and trying once more: a dropped
+ * connection, or RevenueCat's server failing to check with Apple —
+ * 8 = "The receipt is not valid. The purchased product was missing in the
+ * receipt" (seen in the sandbox on the first tap, Dec 14; the second tap
+ * bought it normally), 16 = unknown server error.
+ */
+export function isRetryableStoreError(error: unknown) {
+  const code = String((error as ErrorLike)?.code ?? "");
+  return isConnectionError(error) || code === "8" || code === "16";
+}
+
 export async function purchaseWithRecovery(steps: {
   /** Shows Apple's purchase sheet; rejects on cancel and on errors. */
   purchase: () => Promise<unknown>;
@@ -52,7 +65,7 @@ export async function purchaseWithRecovery(steps: {
       return "purchased";
     } catch (error) {
       if (isCancellation(error)) return (await steps.checkPro()) === "active" ? "purchased" : "cancelled";
-      if (!isConnectionError(error)) throw error;
+      if (!isRetryableStoreError(error)) throw error;
 
       // Give the connection a moment, then look for the subscription.
       let found: ProCheck = "unreachable";

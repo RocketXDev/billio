@@ -62,6 +62,17 @@ test("cancelling isn't an error and isn't retried, unless Pro is already active"
   assert.equal(await run([LOST, CANCELLED], ["none", "none"]).outcome, "cancelled");
 });
 
+test("the App Store's check failing before the sheet (sandbox, Dec 14): tries once more by itself", async () => {
+  const missing = { code: "8", message: "The receipt is not valid. The purchased product was missing in the receipt. This is typically due to a bug in StoreKit." };
+  const { outcome, calls } = run([missing, null], ["none"]);
+  assert.equal(await outcome, "purchased");
+  assert.equal(calls.purchase, 2);
+  // Twice in a row: a clear "try again", no third sheet.
+  const twice = run([missing, missing, null], ["none", "none"]);
+  await assert.rejects(twice.outcome, PurchaseConnectionError);
+  assert.equal(twice.calls.purchase, 2);
+});
+
 test("other errors are passed on, not retried", async () => {
   const notAllowed = { code: "3", message: "The device or user is not allowed to make the purchase." };
   const { outcome, calls } = run([notAllowed], []);

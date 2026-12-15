@@ -231,10 +231,10 @@ function Upgrade() {
       }
     } catch (err) {
       if (err instanceof PurchaseConnectionError) {
-        console.error("App Store purchase, connection lost:", err.cause);
+        console.error("App Store purchase didn't finish:", err.cause);
         showErrorMessage(
-          "The App Store didn't answer",
-          "The connection dropped for a moment. Tap the button to try again: you can't be charged twice for the same subscription.",
+          "The purchase didn't finish",
+          "The App Store didn't answer in time. Tap the button to try again: you can't be charged twice for the same subscription.",
         );
         return;
       }

@@ -22,7 +22,7 @@ import { nativeFingerprint } from "./native-fingerprint.mjs";
 const DIST = "dist";
 const OUT = join(DIST, "app-update");
 // Same folders scripts/prune-ios-dist.mjs leaves out of the App Store build.
-const WEBSITE_ONLY = new Set(["media", "original", "screenshots", "android", "ios", "app-update"]);
+const WEBSITE_ONLY = new Set(["media", "original", "screenshots", "android", "ios", "download", "app-update"]);
 
 function codeTime() {
   try {

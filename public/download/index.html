@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- The link to share: www.mybillioapp.com/download. Messaging apps read
+         these tags for the preview (the App Store link's own preview gets
+         cropped and enlarged by WhatsApp). Visitors are sent on with JS, which
+         link-preview crawlers don't run. preview.jpg keeps everything in the
+         middle 630×630 so a square crop still shows all of it. -->
+    <title>Get Billio on the App Store</title>
+    <meta name="description" content="Billio: lessons, invoices & payments for coaches and tutors. Free on the App Store." />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="/web/favicon.ico" />
+    <link rel="apple-touch-icon" href="/web/apple-touch-icon.png" />
+    <meta name="apple-itunes-app" content="app-id=6839759457" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Billio" />
+    <meta property="og:title" content="Billio: Lessons & Invoices" />
+    <meta property="og:description" content="Lessons, invoices & payments for coaches and tutors. Free on the App Store." />
+    <meta property="og:url" content="https://www.mybillioapp.com/download" />
+    <meta property="og:image" content="https://www.mybillioapp.com/download/preview.jpg" />
+    <meta property="og:image:secure_url" content="https://www.mybillioapp.com/download/preview.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Billio app icon with a Download on the App Store badge" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Billio: Lessons & Invoices" />
+    <meta name="twitter:description" content="Lessons, invoices & payments for coaches and tutors. Free on the App Store." />
+    <meta name="twitter:image" content="https://www.mybillioapp.com/download/preview.jpg" />
+    <script>
+      // Android: the website until the Play Store app is out. Everyone else
+      // (iPhone, iPad, Mac, PC): the App Store page.
+      (function () {
+        var appStore = "https://apps.apple.com/app/id6839759457";
+        var target = /android/i.test(navigator.userAgent) ? "/" : appStore;
+        location.replace(target);
+      })();
+    </script>
+    <style>
+      body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+        font-family: -apple-system, system-ui, sans-serif; color: #fff; text-align: center;
+        background: linear-gradient(160deg, #4338ca 0%, #312e81 48%, #1e1b4b 100%); }
+      img.icon { width: 96px; height: 96px; border-radius: 22px; }
+      a { color: #fff; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img class="icon" src="/web/apple-touch-icon.png" alt="Billio" />
+      <p>Opening the App Store…</p>
+      <p><a href="https://apps.apple.com/app/id6839759457"><img src="/app-store-badge.svg" alt="Download on the App Store" height="48" /></a></p>
+      <p><a href="/">Or use Billio in your browser</a></p>
+    </main>
+  </body>
+</html>

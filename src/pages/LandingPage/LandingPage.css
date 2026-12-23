@@ -1410,6 +1410,24 @@
   margin-top: 10px;
 }
 
+/* ── App Store badge (hero + final CTA) ── */
+.landing-app-store-badge {
+  display: inline-flex;
+  margin-top: 14px;
+}
+
+.landing-app-store-badge img {
+  display: block;
+  height: 50px;
+  width: auto;
+}
+
+.landing-app-store-badge--final {
+  display: flex;
+  justify-content: center;
+  margin-top: 16px;
+}
+
 /* ── Footer ── */
 .landing-footer {
   width: 100%;

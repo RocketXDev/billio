@@ -23,6 +23,7 @@ import {
   FaCreditCard,
 } from "react-icons/fa";
 import RotatingWord from "../../components/RotatingWord/RotatingWord";
+import { APP_STORE_URL } from "../../lib/native";
 import "./LandingPage.css";
 
 const PERSONAS = [
@@ -276,6 +277,16 @@ export default function LandingPage() {
                 See How It Works
               </button>
             </div>
+
+            <a
+              className="landing-app-store-badge"
+              href={APP_STORE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-track="landing_hero_app_store_click"
+            >
+              <img src="/app-store-badge.svg" alt="Download on the App Store" width="150" height="50" />
+            </a>
 
             <div className="landing-benefit-chips">
               <span>
@@ -795,6 +806,15 @@ export default function LandingPage() {
         >
           Start Free — No Card Needed <FaArrowRight className="landing-arrow" />
         </Link>
+        <a
+          className="landing-app-store-badge landing-app-store-badge--final reveal"
+          href={APP_STORE_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-track="landing_final_app_store_click"
+        >
+          <img src="/app-store-badge.svg" alt="Download on the App Store" width="150" height="50" />
+        </a>
         <p className="final-cta-note reveal">
           Free plan includes up to 5 active students.
         </p>

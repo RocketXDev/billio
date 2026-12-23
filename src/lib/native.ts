@@ -6,6 +6,9 @@ export const isNativeApp = Capacitor.isNativePlatform();
 
 export const SITE_URL = "https://www.mybillioapp.com";
 
+// Billio on the App Store (also in public/app-config.json for the update screen).
+export const APP_STORE_URL = "https://apps.apple.com/app/id6839759457";
+
 // Runs once before React renders. The `native-app` class on <html> scopes all
 // app-only CSS (src/styles/native.css). viewport-fit=cover makes iOS report
 // the notch and home-bar sizes through env(safe-area-inset-*), which that CSS

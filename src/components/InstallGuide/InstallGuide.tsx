@@ -1,28 +1,11 @@
 // src/components/InstallGuide/InstallGuide.tsx
-import { useInstallPrompt } from "../../hooks/useInstallPrompt";
+import { useInstallPrompt, type Platform } from "../../hooks/useInstallPrompt";
+import { APP_STORE_URL } from "../../lib/native";
 import "./InstallGuide.css";
 
 interface InstallGuideProps {
   onClose: () => void;
 }
-
-const IOS_STEPS = [
-  {
-    icon: "⬆️",
-    title: "Tap the Share button",
-    desc: 'In Safari, tap the Share icon at the bottom of the screen (the box with an arrow pointing up).',
-  },
-  {
-    icon: "➕",
-    title: 'Tap "Add to Home Screen"',
-    desc: 'Scroll down in the share menu and tap "Add to Home Screen".',
-  },
-  {
-    icon: "✅",
-    title: "Tap Add",
-    desc: 'Give it a name or leave it as "Billio", then tap Add in the top right corner.',
-  },
-];
 
 const ANDROID_STEPS = [
   {
@@ -44,7 +27,42 @@ const ANDROID_STEPS = [
 
 export function InstallGuide({ onClose }: InstallGuideProps) {
   const { platform, triggerAndroidInstall, deferredPrompt } = useInstallPrompt();
-  const steps = platform === "ios" ? IOS_STEPS : ANDROID_STEPS;
+
+  // iPhone and iPad: Billio is on the App Store, so send them there.
+  if (platform === "ios") {
+    return (
+      <div className="install-overlay" onClick={onClose}>
+        <div className="install-sheet" onClick={(e) => e.stopPropagation()}>
+          <div className="install-sheet-header">
+            <img src="/logo.png" alt="Billio" className="install-logo" />
+            <button type="button" className="install-close-btn" onClick={onClose}>×</button>
+          </div>
+
+          <h2 className="install-title">Get the Billio iPhone app</h2>
+          <p className="install-subtitle">
+            Free on the App Store. Sign in with the same account: your students, lessons and invoices are all there,
+            plus notifications on your phone.
+          </p>
+
+          <a
+            className="install-app-store-link"
+            href={APP_STORE_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={onClose}
+          >
+            <img src="/app-store-badge.svg" alt="Download on the App Store" />
+          </a>
+
+          <button type="button" className="install-dismiss-btn" onClick={onClose}>
+            Not now
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const steps = ANDROID_STEPS;
 
   return (
     <div className="install-overlay" onClick={onClose}>
@@ -82,14 +100,6 @@ export function InstallGuide({ onClose }: InstallGuideProps) {
           </button>
         )}
 
-        {platform === "ios" && (
-          <div className="install-ios-hint">
-            <span>Look for</span>
-            <span className="install-share-icon">⬆️</span>
-            <span>at the bottom of Safari</span>
-          </div>
-        )}
-
         <button type="button" className="install-dismiss-btn" onClick={onClose}>
           Got it
         </button>
@@ -100,11 +110,34 @@ export function InstallGuide({ onClose }: InstallGuideProps) {
 
 // ── Banner shown on dashboard ──────────────────────────────────
 interface InstallBannerProps {
+  platform: Platform;
   onOpenGuide: () => void;
   onDismiss: () => void;
 }
 
-export function InstallBanner({ onOpenGuide, onDismiss }: InstallBannerProps) {
+export function InstallBanner({ platform, onOpenGuide, onDismiss }: InstallBannerProps) {
+  if (platform === "ios") {
+    return (
+      <div className="install-banner">
+        <div className="install-banner-left">
+          <img src="/b-logo.png" alt="Billio" className="install-banner-logo" />
+          <div>
+            <strong>Get the Billio iPhone app</strong>
+            <p>Free on the App Store. Same account.</p>
+          </div>
+        </div>
+        <div className="install-banner-actions">
+          <a className="install-banner-cta" href={APP_STORE_URL} target="_blank" rel="noopener noreferrer">
+            Get
+          </a>
+          <button type="button" className="install-banner-dismiss" onClick={onDismiss}>
+            Later
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="install-banner">
       <div className="install-banner-left">

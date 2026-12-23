@@ -224,7 +224,7 @@ function Dashboard() {
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 8 } })
   );
-  const { shouldShow, remindLater } = useInstallPrompt();
+  const { shouldShow, remindLater, platform: installPlatform } = useInstallPrompt();
   const [, setShowUpgradeToast] = useState(false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
 
@@ -1514,6 +1514,7 @@ function Dashboard() {
 
           {shouldShow && (
             <InstallBanner
+              platform={installPlatform}
               onOpenGuide={() => setShowInstallGuide(true)}
               onDismiss={remindLater}
             />

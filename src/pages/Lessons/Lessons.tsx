@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { readyForCalls } from "../../lib/callSupport";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FaHome,
@@ -3539,7 +3540,10 @@ const calendarWeekLabels = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
                     <button
                       type="button"
                       className="lesson-view-video-start"
-                      onClick={() => navigate(`/virtual-lessons/call/${viewingLesson.virtual_room_id}`)}
+                      onClick={async () => {
+                        // App Store builds before 1.0.1 can't use the camera or microphone.
+                        if (await readyForCalls()) navigate(`/virtual-lessons/call/${viewingLesson.virtual_room_id}`);
+                      }}
                     >
                       <FaVideo /> Start call
                     </button>

@@ -19,6 +19,7 @@ import {
 } from "react-icons/fa";
 import { useCoachIdentity } from "../../hooks/useCoachIdentity";
 import { useLessonTerm } from "../../hooks/useLessonTerm";
+import { readyForCalls } from "../../lib/callSupport";
 import { isNativeApp, shareText } from "../../lib/native";
 import { confirmDialog, showError, showWarning } from "../../lib/notify";
 import { supabase } from "../../lib/supabaseClient";
@@ -96,17 +97,9 @@ function StartButton({ room }: { room: VirtualRoom }) {
     <button
       type="button"
       className={`vl-start-btn${live ? " live" : ""}`}
-      onClick={() => {
-        // The App Store app needs camera access added in its next version
-        // (1.0.1) before it can host calls.
-        if (isNativeApp) {
-          showWarning(
-            "For now, start calls from a computer or from Safari on your phone at mybillioapp.com. Calls in the iPhone app are coming in the next update.",
-            "Start from a browser",
-          );
-          return;
-        }
-        navigate(`/virtual-lessons/call/${room.id}`);
+      onClick={async () => {
+        // App Store builds before 1.0.1 can't use the camera or microphone.
+        if (await readyForCalls()) navigate(`/virtual-lessons/call/${room.id}`);
       }}
     >
       <FaVideo /> {live ? "Rejoin call" : "Start call"}

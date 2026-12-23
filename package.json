@@ -32,6 +32,7 @@
     "@dnd-kit/utilities": "^3.2.2",
     "@livekit/components-react": "^2.9.25",
     "@livekit/components-styles": "^1.2.0",
+    "@livekit/krisp-noise-filter": "^0.4.6",
     "@livekit/track-processors": "0.8.3",
     "@revenuecat/purchases-capacitor": "^14.1.0",
     "@stripe/connect-js": "^3.5.0",

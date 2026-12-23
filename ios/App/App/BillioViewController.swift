@@ -27,6 +27,8 @@ class BillioViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         // "From contacts" on the student forms (src/lib/contactPicker.ts).
         bridge?.registerPluginInstance(ContactPickerPlugin())
+        // Screen stays on during video calls (src/lib/screenAwake.ts).
+        bridge?.registerPluginInstance(ScreenAwakePlugin())
         guard let webView = webView else { return }
         let delegate = PopupUIDelegate(original: webView.uiDelegate, presenter: self)
         popupDelegate = delegate // WKWebView holds its uiDelegate weakly
@@ -224,5 +226,27 @@ public class ContactPickerPlugin: CAPPlugin, CAPBridgedPlugin, CNContactPickerDe
     private static func label(_ raw: String?) -> String {
         guard let raw = raw, !raw.isEmpty else { return "" }
         return CNLabeledValue<NSString>.localizedString(forLabel: raw)
+    }
+}
+
+
+/// Keeps the screen on during video calls, so the phone doesn't dim and lock
+/// mid-lesson. iOS turns the idle timer back on by itself when the app is
+/// closed; the call screen also turns it off when the call ends.
+/// JS: registerPlugin("ScreenAwake").set({ on: true | false }).
+@objc(ScreenAwakePlugin)
+public class ScreenAwakePlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ScreenAwakePlugin"
+    public let jsName = "ScreenAwake"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "set", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func set(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
     }
 }

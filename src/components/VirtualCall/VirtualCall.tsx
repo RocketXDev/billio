@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { keepScreenOn } from "../../lib/screenAwake";
 import { FaSyncAlt, FaThLarge, FaUser } from "react-icons/fa";
 import "@livekit/components-styles";
 import "./VirtualCall.css";
@@ -33,6 +34,7 @@ import {
 import { showWarning } from "../../lib/notify";
 import { CallSignalsProvider, HandsBar, ReactionsButton, ReactionsOverlay } from "./CallSignals";
 import BlurToggle from "./BlurToggle";
+import NoiseControl from "./NoiseControl";
 
 // The video call screen for virtual lessons, shared by the coach
 // (pages/VirtualCall/CoachCall) and students (pages/VirtualCall/JoinCall).
@@ -105,12 +107,30 @@ function CallTimer() {
 // audio"). Safari never shares sound. Voice clean-up (echo cancellation, noise
 // suppression, volume levelling) is off and the sound is sent in music
 // quality, so a song or a routine's music comes through as it is.
-const SHARE_CAPTURE: ScreenShareCaptureOptions = {
-  audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-  systemAudio: "include",
-  selfBrowserSurface: "exclude",
-  surfaceSwitching: "include",
-};
+//
+// The computer's sound also includes the call itself (everyone's voices), so
+// people would hear themselves back a moment late. restrictOwnAudio (Chrome
+// on Windows and Mac) takes Billio's own sound out of it. Where the browser
+// can't do that, the whole computer's sound isn't offered; a Chrome tab's
+// sound still is, since Billio's own tab can't be shared (selfBrowserSurface).
+function canRemoveOwnSound() {
+  const supported = navigator.mediaDevices?.getSupportedConstraints?.() as (MediaTrackSupportedConstraints & { restrictOwnAudio?: boolean }) | undefined;
+  return !!supported?.restrictOwnAudio;
+}
+function shareCapture(): ScreenShareCaptureOptions {
+  const removeOwnSound = canRemoveOwnSound();
+  return {
+    audio: {
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+      ...(removeOwnSound ? { restrictOwnAudio: true } : {}),
+    } as ScreenShareCaptureOptions["audio"],
+    systemAudio: removeOwnSound ? "include" : "exclude",
+    selfBrowserSurface: "exclude",
+    surfaceSwitching: "include",
+  };
+}
 const SHARE_PUBLISH: TrackPublishOptions = { audioPreset: AudioPresets.musicHighQualityStereo, dtx: false, red: false };
 
 const canShareScreen = () => typeof navigator !== "undefined" && typeof navigator.mediaDevices?.getDisplayMedia === "function";
@@ -148,11 +168,18 @@ function CallControls({ isCoach }: { isCoach: boolean }) {
     <>
       {silentShare && (
         <div className="vc-share-hint" role="status">
-          <span>
-            Your screen is shared without sound. To include your computer's sound, stop and share again: pick
-            <strong> Entire Screen</strong> and turn on <strong>Also share system audio</strong>, or pick a
-            <strong> Chrome tab</strong> and turn on <strong>Also share tab audio</strong>. Safari can't share sound.
-          </span>
+          {canRemoveOwnSound() ? (
+            <span>
+              Your screen is shared without sound. To include your computer's sound, stop and share again: pick
+              <strong> Entire Screen</strong> and turn on <strong>Also share system audio</strong>, or pick a
+              <strong> Chrome tab</strong> and turn on <strong>Also share tab audio</strong>. Safari can't share sound.
+            </span>
+          ) : (
+            <span>
+              Your screen is shared without sound. To share sound, play it in another <strong>Chrome tab</strong>, then
+              stop and share again: pick that tab and turn on <strong>Also share tab audio</strong>. Safari can't share sound.
+            </span>
+          )}
           <button type="button" onClick={() => setSilentShare(false)} aria-label="Close">×</button>
         </div>
       )}
@@ -176,7 +203,7 @@ function CallControls({ isCoach }: { isCoach: boolean }) {
         {shareable && can(Track.Source.ScreenShare) && (
           <TrackToggle
             source={Track.Source.ScreenShare}
-            captureOptions={SHARE_CAPTURE}
+            captureOptions={shareCapture()}
             publishOptions={SHARE_PUBLISH}
             showIcon
             onChange={onShareChange}
@@ -306,6 +333,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
           </div>
           <div className="vc-top-tools">
             <ReactionsButton />
+            <NoiseControl />
             <BlurToggle />
             <FlipCamera />
             {oneToOne && !focused && (
@@ -351,6 +379,8 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
 }
 
 export default function VirtualCall({ serverUrl, token, title, isCoach, media, onDisconnected, top, banner, side }: Props) {
+  // The phone stays awake for the whole call.
+  useEffect(() => keepScreenOn(), []);
   return (
     <LiveKitRoom
       serverUrl={serverUrl}

@@ -6,6 +6,7 @@ import { useParticipants } from "@livekit/components-react";
 import { FaMicrophoneSlash, FaTimes, FaUserMinus, FaUsers } from "react-icons/fa";
 import VirtualCall from "../../components/VirtualCall/VirtualCall";
 import { useCallSignals } from "../../components/VirtualCall/callSignalsContext";
+import { CallsSupportGate } from "../../lib/callSupport";
 import { haptic } from "../../lib/native";
 import { confirmDialog, showError, showWarning } from "../../lib/notify";
 import { supabase } from "../../lib/supabaseClient";
@@ -211,6 +212,14 @@ function PeoplePanel({ rows, onClose }: { rows: CallParticipant[]; onClose: () =
 }
 
 export default function CoachCall() {
+  return (
+    <CallsSupportGate>
+      <CoachCallScreen />
+    </CallsSupportGate>
+  );
+}
+
+function CoachCallScreen() {
   const { roomId = "" } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();

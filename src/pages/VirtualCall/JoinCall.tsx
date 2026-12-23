@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { DisconnectReason } from "livekit-client";
 import { PreJoin, type LocalUserChoices } from "@livekit/components-react";
 import VirtualCall, { type CallMedia } from "../../components/VirtualCall/VirtualCall";
+import { CallsSupportGate } from "../../lib/callSupport";
 import {
   normalizeRoomCode,
   virtualJoin,
@@ -96,6 +97,14 @@ function EnterCode() {
 }
 
 export default function JoinCall() {
+  return (
+    <CallsSupportGate>
+      <JoinCallScreen />
+    </CallsSupportGate>
+  );
+}
+
+function JoinCallScreen() {
   const { code: rawCode = "" } = useParams();
   const code = normalizeRoomCode(rawCode);
   const [stage, setStage] = useState<Stage>("loading");

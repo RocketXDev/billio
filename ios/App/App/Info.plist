@@ -27,7 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Billio uses the camera so you can take a profile photo or a photo of your logo for your invoices.</string>
+	<string>Billio uses the camera for video lessons, and so you can take a profile photo or a photo of your logo for your invoices.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Billio uses the microphone so your students can hear you in video lessons.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Billio uses your photo library so you can add a profile photo or a logo for your invoices.</string>
 	<key>UIApplicationSceneManifest</key>

@@ -595,3 +595,43 @@
   color: var(--vc-muted);
   cursor: pointer;
 }
+
+/* ── Noise cancelling (NoiseControl.tsx) ── */
+.vc-noise-menu { width: 260px; gap: 4px; }
+
+.vc-noise-title {
+  padding: 2px 6px 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.vc-scope .vc-noise-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vc-scope .vc-noise-option:hover { background: rgba(255, 255, 255, 0.08); }
+.vc-scope .vc-noise-option.on { background: rgba(67, 56, 255, 0.3); }
+
+.vc-noise-option strong { display: block; font-size: 14px; }
+.vc-noise-option small { display: block; margin-top: 2px; font-size: 12px; color: rgba(255, 255, 255, 0.65); white-space: normal; }
+
+.vc-noise-dot {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 2px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+}
+
+.vc-noise-option.on .vc-noise-dot {
+  border-color: #fff;
+  background: radial-gradient(circle, #fff 0 4px, transparent 5px);
+}

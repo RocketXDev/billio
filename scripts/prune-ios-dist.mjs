@@ -9,7 +9,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-for (const folder of ["media", "original", "screenshots", "android", "ios", "download"]) {
+for (const folder of ["media", "original", "screenshots", "android", "ios", "download", "email"]) {
   const path = join("dist", folder);
   if (existsSync(path)) rmSync(path, { recursive: true });
 }

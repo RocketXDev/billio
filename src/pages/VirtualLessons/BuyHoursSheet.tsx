@@ -86,7 +86,8 @@ export default function BuyHoursSheet({ coachId, isPro, lessonPlural, onClose, o
         </p>
 
         {appleMissing ? (
-          <p className="vl-note">Buying hours in the app isn't available yet. You can buy them at mybillioapp.com.</p>
+          // No mention of buying elsewhere: App Store rules (and our review notes) say the app doesn't.
+          <p className="vl-note">Hours can't be bought in the app right now. Please try again later.</p>
         ) : (
           <div className="vl-packs">
             {HOUR_PACKS.map((pack) => {

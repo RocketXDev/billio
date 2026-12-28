@@ -37,6 +37,7 @@ import { timezoneLabel } from "../../lib/timezones";
 import { formatRunDate, localNow, MAX_EVERY, nextRunDate, type ScheduleUnit } from "../../lib/invoiceSchedule";
 import PageTour, { type TourStep } from "../../components/PageTour/PageTour";
 import { useFirstVisitTour } from "../../lib/tours";
+import { noteWin } from "../../lib/reviewPrompt";
 import "./Invoices.css"
 
 function Invoices() {
@@ -979,6 +980,7 @@ function Invoices() {
     queryClient.setQueryData<any[]>(["invoices", coachId], (prev) => (prev ?? []).map((inv) => inv.id === editingInvoice.id ? { ...inv, ...updatedInvoice } : inv));
 
     closeEditInvoice();
+    if (finalInvoiceStatus === "paid" && editingInvoice.status !== "paid") noteWin();
   }
 
   async function handleDeleteInvoice(invoiceId: string) {
@@ -1049,6 +1051,7 @@ function Invoices() {
       }
       queryClient.invalidateQueries({ queryKey: ["invoices", coachId] });
       queryClient.invalidateQueries({ queryKey: ["lessons", coachId] });
+      if (next === "paid") noteWin();
     }
     setStatusUpdatingId(null);
   }
@@ -1340,6 +1343,7 @@ function Invoices() {
 
     setSendSuccessMethod(data.deliveryMethod || "email");
     haptic("success");
+    noteWin();
   }
 
   function last10Digits(phone: string) {
@@ -1413,6 +1417,7 @@ function Invoices() {
     setSendSuccessRecipient(data.recipientPhone || data.recipientEmail || "recipient");
     setSendSuccessMethod(data.deliveryMethod || "email");
     haptic("success");
+    noteWin();
   }
 
   // Prefers the stored per-lesson `rate`, same as the invoice-generation

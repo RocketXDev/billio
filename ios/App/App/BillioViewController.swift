@@ -2,6 +2,7 @@ import UIKit
 import WebKit
 import Capacitor
 import ContactsUI
+import StoreKit
 
 /// Pop-up diagnostics, printed only in development builds (visible with
 /// `xcrun devicectl device process launch --console`).
@@ -29,6 +30,8 @@ class BillioViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ContactPickerPlugin())
         // Screen stays on during video calls (src/lib/screenAwake.ts).
         bridge?.registerPluginInstance(ScreenAwakePlugin())
+        // Apple's rating pop-up after a good moment (src/lib/reviewPrompt.ts).
+        bridge?.registerPluginInstance(ReviewPromptPlugin())
         guard let webView = webView else { return }
         let delegate = PopupUIDelegate(original: webView.uiDelegate, presenter: self)
         popupDelegate = delegate // WKWebView holds its uiDelegate weakly
@@ -246,6 +249,37 @@ public class ScreenAwakePlugin: CAPPlugin, CAPBridgedPlugin {
         let on = call.getBool("on") ?? false
         DispatchQueue.main.async {
             UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
+    }
+}
+
+/// Apple's own "Enjoying Billio?" rating pop-up. iOS decides whether it
+/// actually appears (at most 3 times a year per person, never in TestFlight).
+/// JS: registerPlugin("ReviewPrompt").request().
+@objc(ReviewPromptPlugin)
+public class ReviewPromptPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "ReviewPromptPlugin"
+    public let jsName = "ReviewPrompt"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func request(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let scene = self.bridge?.viewController?.view.window?.windowScene
+                ?? UIApplication.shared.connectedScenes
+                    .compactMap { $0 as? UIWindowScene }
+                    .first { $0.activationState == .foregroundActive }
+            guard let scene = scene else {
+                call.resolve()
+                return
+            }
+            if #available(iOS 16.0, *) {
+                AppStore.requestReview(in: scene)
+            } else {
+                SKStoreReviewController.requestReview(in: scene)
+            }
             call.resolve()
         }
     }

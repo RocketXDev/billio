@@ -74,8 +74,8 @@ const FAQS = [
     a: "Billio is built for private coaches, tutors, instructors, and other lesson-based professionals who need to track lessons, students, invoices, and payments.",
   },
   {
-    q: "Do I need to download an app?",
-    a: "No. Billio is web-based and mobile-friendly, so you can use it from your phone, tablet, or computer.",
+    q: "Is there an app?",
+    a: "Yes. Billio is on the App Store for iPhone. You can also use it in any web browser on your phone, tablet, or computer, with no download. Your account and data are the same everywhere.",
   },
   {
     q: "Can I send invoices by text?",

@@ -94,6 +94,11 @@
   font-size: 12px;
 }
 
+.ed-stat-card {
+  /* Lets a long amount size itself to the card (cqi below). */
+  container-type: inline-size;
+}
+
 .ed-stat-card strong {
   display: block;
   color: var(--main-text);
@@ -101,10 +106,15 @@
   margin-top: 5px;
   letter-spacing: -0.3px;
   line-height: 1.1;
-  font-size: 18px;
-  /* Add: */
   font-size: clamp(18px, 3vw, 22px);
-  word-break: break-all;
+  /* Always one line. Three cards fit side by side on a phone only if long
+     amounts ("$21,480.00") get smaller: --chars is the text's length, set by
+     StatValue, and the font shrinks just enough for it to fit the card.
+     Browsers without container units keep the size above and trim with "…". */
+  font-size: min(clamp(18px, 3vw, 22px), calc(168cqi / var(--chars, 1)));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ed-stat-card p {
@@ -142,6 +152,13 @@
   font-size: 16px;
 }
 
+/* The text beside the icon: sized by the card, so a long amount can fit it. */
+.ed-outstanding-card > div:last-child {
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+
 .ed-outstanding-card strong {
   display: block;
   color: var(--main-text);
@@ -149,10 +166,12 @@
   margin-top: 5px;
   letter-spacing: -0.3px;
   line-height: 1.1;
-  font-size: 18px;
-  /* Add: */
   font-size: clamp(18px, 3vw, 22px);
-  word-break: break-all;
+  /* One line, shrinking for long amounts: see .ed-stat-card strong. */
+  font-size: min(clamp(18px, 3vw, 22px), calc(168cqi / var(--chars, 1)));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .ed-outstanding-card span {

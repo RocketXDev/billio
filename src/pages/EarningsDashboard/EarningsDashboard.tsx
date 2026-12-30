@@ -174,7 +174,7 @@ export default function EarningsDashboard() {
               <FaFileInvoiceDollar />
             </div>
             <span>Revenue</span>
-            <strong>{fmtDec(thisMonthRevenue)}</strong>
+            <StatValue text={String(fmtDec(thisMonthRevenue))} />
             <p>paid {term.lowerPlural}</p>
           </div>
           <div className="ed-stat-card ed-stat-purple">
@@ -182,7 +182,7 @@ export default function EarningsDashboard() {
               <FaCalendarAlt />
             </div>
             <span>{term.plural}</span>
-            <strong>{thisMonthCount}</strong>
+            <StatValue text={String(thisMonthCount)} />
             <p>taught this month</p>
           </div>
           <div className="ed-stat-card ed-stat-blue">
@@ -190,7 +190,7 @@ export default function EarningsDashboard() {
               <FaChartBar />
             </div>
             <span>Avg/Week</span>
-            <strong>{fmt(thisMonthAvgWeekly)}</strong>
+            <StatValue text={String(fmt(thisMonthAvgWeekly))} />
             <p>per week</p>
           </div>
         </div>
@@ -282,7 +282,7 @@ export default function EarningsDashboard() {
               <FaFileInvoiceDollar />
             </div>
             <span>Revenue</span>
-            <strong>{fmtDec(ytdRevenue)}</strong>
+            <StatValue text={String(fmtDec(ytdRevenue))} />
             <p>{now.getFullYear()}</p>
           </div>
           <div className="ed-stat-card ed-stat-purple">
@@ -290,7 +290,7 @@ export default function EarningsDashboard() {
               <FaCalendarAlt />
             </div>
             <span>{term.plural}</span>
-            <strong>{ytdCount}</strong>
+            <StatValue text={String(ytdCount)} />
             <p>this year</p>
           </div>
           <div className="ed-stat-card ed-stat-blue">
@@ -298,7 +298,7 @@ export default function EarningsDashboard() {
               <FaChartBar />
             </div>
             <span>Avg/Month</span>
-            <strong>{fmt(ytdAvgMonthly)}</strong>
+            <StatValue text={String(fmt(ytdAvgMonthly))} />
             <p>monthly avg</p>
           </div>
         </div>
@@ -311,7 +311,7 @@ export default function EarningsDashboard() {
               <FaFileInvoiceDollar />
             </div>
             <div>
-              <strong>{fmtDec(unpaidInvoiceTotal)}</strong>
+              <StatValue text={String(fmtDec(unpaidInvoiceTotal))} />
               <span>{unpaidInvoiceCount} unpaid {unpaidInvoiceCount === 1 ? "invoice" : "invoices"}</span>
             </div>
           </div>
@@ -320,7 +320,7 @@ export default function EarningsDashboard() {
               <FaExclamationCircle />
             </div>
             <div>
-              <strong>{fmtDec(unpaidLessonsTotal)}</strong>
+              <StatValue text={String(fmtDec(unpaidLessonsTotal))} />
               <span>{unpaidLessonCount} unbilled {unpaidLessonCount === 1 ? term.lower : term.lowerPlural}</span>
             </div>
           </div>
@@ -495,4 +495,9 @@ export default function EarningsDashboard() {
       </nav>
     </div>
   );
+}
+
+/** A stat card's number, on one line; long amounts shrink to fit (see the CSS). */
+function StatValue({ text }: { text: string }) {
+  return <strong style={{ "--chars": text.length } as React.CSSProperties}>{text}</strong>;
 }

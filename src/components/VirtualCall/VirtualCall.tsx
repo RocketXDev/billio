@@ -35,6 +35,7 @@ import { showWarning } from "../../lib/notify";
 import { CallSignalsProvider, HandsBar, ReactionsButton, ReactionsOverlay } from "./CallSignals";
 import BlurToggle from "./BlurToggle";
 import NoiseControl from "./NoiseControl";
+import SelfView from "./SelfView";
 
 // The video call screen for virtual lessons, shared by the coach
 // (pages/VirtualCall/CoachCall) and students (pages/VirtualCall/JoinCall).
@@ -353,7 +354,7 @@ function Stage({ title, isCoach, top, banner, side }: Pick<Props, "title" | "isC
             {speaker && remote && local ? (
               <div className="vc-speaker">
                 <ParticipantTile trackRef={remote} className="vc-speaker-main" />
-                <ParticipantTile trackRef={local} className="vc-speaker-self" />
+                <SelfView trackRef={local} />
               </div>
             ) : focused ? (
               <FocusLayoutContainer className="vc-focus">

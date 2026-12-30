@@ -17,7 +17,9 @@ import {
 // one of the coach's students, the date and start time, the time actually
 // spent together (rounded to 5 minutes) and the coach's default rate. Saves
 // one lesson per student, the same rows the Lessons page makes, so invoices
-// treat it like any other lesson.
+// treat it like any other lesson. With more than one student the coach picks,
+// as on the Lessons page, whether each student pays the full rate or the
+// lesson's total (hourly rate x length) is split between them.
 
 type Props = {
   coachId: string;
@@ -39,6 +41,7 @@ export default function CallLessonPrompt({ coachId, call, students, defaultRate,
   const [minutes, setMinutes] = useState(String(callMinutes(call.billable_seconds)));
   const [rate, setRate] = useState(defaultRate ? String(defaultRate) : "");
   const [lessonType, setLessonType] = useState(`Virtual ${lessonWord}`);
+  const [billingMode, setBillingMode] = useState<"per_student" | "split_total">("per_student");
   const [saving, setSaving] = useState(false);
 
   const unmatched = call.guestNames.filter(
@@ -54,6 +57,8 @@ export default function CallLessonPrompt({ coachId, call, students, defaultRate,
     if (!Number.isFinite(hourly) || hourly < 0) return showWarning("Enter your hourly rate.");
     setSaving(true);
     try {
+      const lessonTotal = hourly * (duration / 60);
+      const split = billingMode === "split_total" && picked.length > 1;
       const rows = picked.map((studentId) => ({
         coach_id: coachId,
         student_id: studentId,
@@ -61,8 +66,9 @@ export default function CallLessonPrompt({ coachId, call, students, defaultRate,
         start_time: time,
         duration_minutes: duration,
         lesson_type: lessonType.trim() || null,
-        hourly_rate: hourly,
-        rate: Number((hourly * (duration / 60)).toFixed(2)),
+        // Same as the Lessons page: a split lesson keeps only its share.
+        hourly_rate: split ? null : hourly,
+        rate: Number((split ? lessonTotal / picked.length : lessonTotal).toFixed(2)),
         notes: null,
         billing_status: "unbilled",
       }));
@@ -150,7 +156,28 @@ export default function CallLessonPrompt({ coachId, call, students, defaultRate,
         <label className="vl-label" htmlFor="vl-prompt-type">Type</label>
         <input id="vl-prompt-type" className="vl-input" value={lessonType} maxLength={60} onChange={(e) => setLessonType(e.target.value)} />
         {picked.length > 1 && (
-          <p className="vl-note">Each student gets their own {lessonWord} at this rate.</p>
+          <>
+            <label className="vl-label">Billing</label>
+            <div className="rl-chip-group">
+              <button
+                type="button"
+                className={`rl-chip${billingMode === "per_student" ? " active" : ""}`}
+                aria-pressed={billingMode === "per_student"}
+                onClick={() => setBillingMode("per_student")}
+              >
+                Charge each student
+              </button>
+              <button
+                type="button"
+                className={`rl-chip${billingMode === "split_total" ? " active" : ""}`}
+                aria-pressed={billingMode === "split_total"}
+                onClick={() => setBillingMode("split_total")}
+              >
+                Split the rate
+              </button>
+            </div>
+            <p className="vl-note">{billingNote(billingMode, picked.length, Number(rate), Number(minutes), lessonWord)}</p>
+          </>
         )}
 
         <div className="vl-prompt-actions">
@@ -162,4 +189,19 @@ export default function CallLessonPrompt({ coachId, call, students, defaultRate,
       </div>
     </div>
   );
+}
+
+const money = (n: number) => `$${n.toFixed(2)}`;
+
+/** What each student will be charged, in words. */
+export function billingNote(mode: "per_student" | "split_total", count: number, hourly: number, minutes: number, lessonWord: string) {
+  const total = Number.isFinite(hourly) && Number.isFinite(minutes) && minutes > 0 ? hourly * (minutes / 60) : NaN;
+  if (mode === "per_student") {
+    return Number.isFinite(total)
+      ? `Each student gets their own ${lessonWord} at ${money(total)}.`
+      : `Each student gets their own ${lessonWord} at this rate.`;
+  }
+  return Number.isFinite(total)
+    ? `${money(total)} split between ${count} students: ${money(Number((total / count).toFixed(2)))} each.`
+    : `The ${lessonWord}'s total is split between ${count} students.`;
 }

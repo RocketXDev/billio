@@ -133,22 +133,90 @@
   height: 100%;
 }
 
-.vc-speaker .vc-speaker-self {
+/* Your own video in the corner (SelfView.tsx): drag to move, snaps to a corner. */
+.vc-speaker .vc-self {
   position: absolute;
-  right: calc(var(--lk-grid-gap) + 12px);
-  bottom: calc(var(--lk-grid-gap) + 12px);
   z-index: 2;
   width: 22%;
   max-width: 240px;
   min-width: 110px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.vc-speaker .vc-self.dragging {
+  cursor: grabbing;
+  z-index: 4;
+}
+
+.vc-speaker .vc-speaker-self {
+  width: 100%;
   aspect-ratio: 4 / 3;
   border: 2px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  /* A box sized by aspect-ratio grows to fit its content by default: before
+     the first layout pass the camera video arrives at its full size (e.g.
+     640x480) and pushed the tile out of its corner until a re-layout (expand,
+     shrink). Size it from the box only, and lay the video over it. */
+  min-height: 0;
+  overflow: hidden;
+}
+
+.vc-speaker .vc-speaker-self .lk-participant-media-video,
+.vc-speaker .vc-speaker-self .lk-participant-placeholder {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.vc-speaker .vc-corner-br { right: calc(var(--lk-grid-gap) + 12px); bottom: calc(var(--lk-grid-gap) + 12px); }
+.vc-speaker .vc-corner-bl { left: calc(var(--lk-grid-gap) + 12px); bottom: calc(var(--lk-grid-gap) + 12px); }
+.vc-speaker .vc-corner-tr { right: calc(var(--lk-grid-gap) + 12px); top: calc(var(--lk-grid-gap) + 12px); }
+.vc-speaker .vc-corner-tl { left: calc(var(--lk-grid-gap) + 12px); top: calc(var(--lk-grid-gap) + 12px); }
+
+.vc-scope .vc-self-hide {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 3;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.vc-scope .vc-self-show {
+  position: absolute;
+  z-index: 2;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(20, 20, 30, 0.75);
+  border: 2px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 18px;
+  cursor: pointer;
 }
 
 @media (max-width: 600px) {
-  .vc-speaker .vc-speaker-self {
+  .vc-speaker .vc-self {
     width: 30%;
+  }
+
+  .vc-speaker .vc-speaker-self {
     aspect-ratio: 3 / 4;
   }
 }
@@ -230,6 +298,21 @@
 
   .vc-top-tools .vc-btn {
     padding: 8px 10px;
+  }
+
+  /* Six buttons don't fit beside the logo on a phone: the timer stays. */
+  .vc-logo {
+    display: none;
+  }
+
+  .vc-top-tools {
+    gap: 6px;
+  }
+}
+
+@media (max-width: 360px) {
+  .vc-top-tools .vc-btn {
+    padding: 7px 8px;
   }
 }
 

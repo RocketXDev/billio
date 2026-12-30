@@ -2797,6 +2797,35 @@ test("After a virtual lesson: the coach adds it to their history, pre-filled fro
   assert.equal(added[0].rate, 60);
 });
 
+test("After a virtual lesson with two students, the coach can split the rate between them", async () => {
+  const fake = seedWorld();
+  fake.functionResponses["virtual-room"] = (body: any) => (body.action === "overview" ? virtualOverview() : { ok: true });
+  fake.db.virtual_rooms = [
+    { id: "room-1", coach_id: "coach-1", kind: "lesson", title: "Siblings", code: "ABC234", student_ids: ["student-2", "student-3"], status: "open" },
+  ];
+  fake.db.virtual_calls = [
+    { id: "call-9", coach_id: "coach-1", room_id: "room-1", started_at: "2026-10-14T15:00:00Z", ended_at: "2026-10-14T16:00:00Z",
+      billable_seconds: 3540, lesson_prompt_done: false },
+  ];
+  fake.db.virtual_participants = [];
+  app = await openApp(fake, "/virtual-lessons");
+  const { page } = app;
+  await page.getByText("Not in your history yet").waitFor();
+  await page.locator(".vl-pending-row").getByRole("button", { name: "Add" }).click();
+  await page.getByRole("heading", { name: "Add this lesson to your history?" }).waitFor();
+  assert.equal(await page.locator(".vl-sheet .vl-student.on").count(), 2);
+  // Charge each student is the default, as before.
+  await page.getByText("Each student gets their own lesson at $60.00.").waitFor();
+  await page.getByRole("button", { name: "Split the rate" }).click();
+  await page.getByText("$60.00 split between 2 students: $30.00 each.").waitFor();
+  await page.getByRole("button", { name: "Add 2 lessons" }).click();
+  await waitFor(() => fake.rows("lessons").filter((l: any) => l.lesson_type === "Virtual lesson").length === 2, "two lessons saved");
+  const added = fake.rows("lessons").filter((l: any) => l.lesson_type === "Virtual lesson");
+  assert.deepEqual(added.map((l: any) => l.student_id).sort(), ["student-2", "student-3"]);
+  assert.deepEqual(added.map((l: any) => l.rate), [30, 30]);
+  assert.deepEqual(added.map((l: any) => l.hourly_rate), [null, null], "split lessons keep only their share, like the Lessons page");
+});
+
 test("Buying hours: a Pro coach picks a pack, pays on Stripe and comes back to a thank-you", async () => {
   const fake = seedWorld();
   let returnUrl = "";

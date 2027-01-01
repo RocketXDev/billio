@@ -1175,6 +1175,43 @@ test("Dashboard This Week card: ‹ › shows last week, next week and beyond", 
 
 // ── Earnings: weekly ────────────────────────────────────────────────────────
 
+test("Earnings: the Year to Date arrows go back to earlier years and forward to this year", async () => {
+  const fake = seedWorld();
+  const base = fake.db.lessons.find((l: any) => l.id === "lesson-today");
+  const at = (id: string, date: string, rate: number, billing_status = "paid") =>
+    ({ ...base, id, lesson_date: date, rate, hourly_rate: rate, billing_status, group_lesson_id: null });
+  // Today is Oct 14 2026. Earlier years: 2024 (first lesson) and 2025.
+  fake.db.lessons.push(
+    at("y24", "2024-11-04", 50),
+    at("y25a", "2025-01-06", 60),
+    at("y25b", "2025-01-13", 60),
+    at("y25c", "2025-06-02", 90),
+    at("y25d", "2025-06-09", 90, "billed"),
+    at("y25e", "2025-12-29", 40, "unbilled"),
+  );
+  app = await openApp(fake, "/earnings-dashboard");
+  const { page } = app;
+  const label = page.locator(".ed-year-label span").first();
+  const cards = page.getByTestId("year-earnings");
+  await label.getByText("Year to Date — 2026").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Next year" }).isDisabled(), "no years after this one");
+
+  await page.getByRole("button", { name: "Previous year" }).click();
+  await label.getByText("Full Year — 2025").waitFor();
+  // Paid: 60 + 60 + 90 = $210 over 2 months; all 5 lessons counted.
+  await cards.getByText("$210.00").waitFor();
+  assert.match(await cards.innerText(), /5[\s\S]*in 2025[\s\S]*\$105[\s\S]*monthly avg/);
+
+  await page.getByRole("button", { name: "Previous year" }).click();
+  await label.getByText("Full Year — 2024").waitFor();
+  await cards.getByText("$50.00").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Previous year" }).isDisabled(), "stops at the first lesson's year");
+
+  await page.getByRole("button", { name: "Next year" }).click();
+  await page.getByRole("button", { name: "Next year" }).click();
+  await label.getByText("Year to Date — 2026").waitFor();
+});
+
 test("Earnings shows each week of the month: earned, paid and scheduled, and other months", async () => {
   const fake = seedWorld();
   const base = fake.db.lessons.find((l: any) => l.id === "lesson-today");

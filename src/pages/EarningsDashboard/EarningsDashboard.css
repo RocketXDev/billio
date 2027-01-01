@@ -807,3 +807,23 @@
   outline: 3px solid var(--shadow);
   outline-offset: 2px;
 }
+
+/* ── Year to Date: arrows to earlier years ── */
+.ed-year-label { justify-content: space-between; gap: 12px; }
+.ed-year-nav { display: flex; gap: 8px; flex-shrink: 0; }
+.ed-year-nav button {
+  width: 34px;
+  height: 34px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card-bg);
+  color: var(--main-text);
+  font-size: 13px;
+  cursor: pointer;
+}
+.ed-year-nav button:disabled { opacity: 0.35; cursor: default; }

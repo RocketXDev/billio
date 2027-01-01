@@ -13,6 +13,8 @@ import { useLessonTerm } from "../../hooks/useLessonTerm";
 import ExportRecordsDialog from "./ExportRecordsDialog";
 import { lessonMonthQuery, shiftMonth } from "../../lib/lessonRange";
 import { weeklyEarnings } from "../../lib/weeklyEarnings";
+import { fetchAllRows } from "../../lib/fetchAllRows";
+import { yearRange, yearTotals, type YearLesson } from "../../lib/yearEarnings";
 import "./EarningsDashboard.css";
 
 export default function EarningsDashboard() {
@@ -26,6 +28,10 @@ export default function EarningsDashboard() {
   const todayString = new Date().toLocaleDateString("en-CA");
   const currentMonth = todayString.slice(0, 7);
   const [weekMonth, setWeekMonth] = useState(currentMonth);
+  // Year to Date: this year to start with; the arrows go back to earlier
+  // years (full-year totals) and forward again to this year.
+  const currentYear = Number(todayString.slice(0, 4));
+  const [ytdYear, setYtdYear] = useState(currentYear);
 
   useEffect(() => { if (!coachId && !identityLoading) navigate("/login"); }, [coachId, identityLoading]);
 
@@ -60,6 +66,45 @@ export default function EarningsDashboard() {
     enabled: !!coachId,
   });
 
+  // How far back the Year to Date arrows go: the year of the first lesson.
+  const { data: firstLessonDate } = useQuery({
+    queryKey: ["earnings-first-lesson", coachId],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("lessons")
+        .select("lesson_date")
+        .eq("coach_id", coachId!)
+        .order("lesson_date", { ascending: true })
+        .limit(1);
+      if (error) throw error;
+      return (data?.[0]?.lesson_date as string | undefined) ?? null;
+    },
+    enabled: !!coachId,
+  });
+  const years = yearRange(firstLessonDate, currentYear);
+
+  // An earlier year's totals, added up from that year's lessons (the RPC
+  // only covers this year). Own key: it selects only these three columns.
+  const pastYear = ytdYear < currentYear;
+  const { data: pastYearTotals, isLoading: pastYearLoading } = useQuery({
+    queryKey: ["earnings-year", coachId, ytdYear],
+    queryFn: async () => {
+      const rows = await fetchAllRows<YearLesson>((from, to) =>
+        supabase
+          .from("lessons")
+          .select("lesson_date, rate, billing_status")
+          .eq("coach_id", coachId!)
+          .gte("lesson_date", `${ytdYear}-01-01`)
+          .lt("lesson_date", `${ytdYear + 1}-01-01`)
+          .order("lesson_date", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, to),
+      );
+      return yearTotals(rows);
+    },
+    enabled: !!coachId && pastYear,
+  });
+
   // Gate on the data actually being present, not just `isLoading` — react-query
   // reports `isLoading: false` while a query is still `enabled: false` (i.e.
   // before coachId resolves), which would otherwise let stats render as zero
@@ -82,6 +127,10 @@ export default function EarningsDashboard() {
   const ytdCount = summary?.ytd.count ?? 0;
   const monthsWithRevenue = summary?.ytd.monthsWithRevenue ?? 0;
   const ytdAvgMonthly = monthsWithRevenue > 0 ? ytdRevenue / monthsWithRevenue : 0;
+  // What the Year to Date cards show: this year from the RPC, or an earlier year.
+  const shownYear = pastYear
+    ? { revenue: pastYearTotals?.revenue ?? 0, count: pastYearTotals?.count ?? 0, avg: pastYearTotals?.avgMonthly ?? 0 }
+    : { revenue: ytdRevenue, count: ytdCount, avg: ytdAvgMonthly };
 
   // ── All time ──
   const allTimeRevenue = summary?.allTime.revenue ?? 0;
@@ -274,34 +323,58 @@ export default function EarningsDashboard() {
           )}
         </div>
 
-        {/* ── YTD ── */}
-        <div className="ed-section-label">Year to Date — {now.getFullYear()}</div>
-        <div className="ed-stat-grid">
-          <div className="ed-stat-card ed-stat-green">
-            <div className="ed-stat-icon" style={{ background: "#dcfce7", color: "#16a34a" }}>
-              <FaFileInvoiceDollar />
-            </div>
-            <span>Revenue</span>
-            <StatValue text={String(fmtDec(ytdRevenue))} />
-            <p>{now.getFullYear()}</p>
-          </div>
-          <div className="ed-stat-card ed-stat-purple">
-            <div className="ed-stat-icon" style={{ background: "#ede9fe", color: "var(--primary-purple)" }}>
-              <FaCalendarAlt />
-            </div>
-            <span>{term.plural}</span>
-            <StatValue text={String(ytdCount)} />
-            <p>this year</p>
-          </div>
-          <div className="ed-stat-card ed-stat-blue">
-            <div className="ed-stat-icon" style={{ background: "#dbeafe", color: "#2563eb" }}>
-              <FaChartBar />
-            </div>
-            <span>Avg/Month</span>
-            <StatValue text={String(fmt(ytdAvgMonthly))} />
-            <p>monthly avg</p>
-          </div>
+        {/* ── YTD, with arrows to earlier years ── */}
+        <div className="ed-section-label ed-year-label">
+          <span>{pastYear ? `Full Year — ${ytdYear}` : `Year to Date — ${ytdYear}`}</span>
+          <span className="ed-year-nav">
+            <button
+              type="button"
+              aria-label="Previous year"
+              disabled={ytdYear <= years.first}
+              onClick={() => setYtdYear((y) => y - 1)}
+            >
+              <FaChevronLeft />
+            </button>
+            <button
+              type="button"
+              aria-label="Next year"
+              disabled={ytdYear >= years.last}
+              onClick={() => setYtdYear((y) => y + 1)}
+            >
+              <FaChevronRight />
+            </button>
+          </span>
         </div>
+        {pastYear && pastYearLoading ? (
+          <div className="billio-mini-spinner" style={{ margin: "18px auto" }} />
+        ) : (
+          <div className="ed-stat-grid" data-testid="year-earnings">
+            <div className="ed-stat-card ed-stat-green">
+              <div className="ed-stat-icon" style={{ background: "#dcfce7", color: "#16a34a" }}>
+                <FaFileInvoiceDollar />
+              </div>
+              <span>Revenue</span>
+              <StatValue text={String(fmtDec(shownYear.revenue))} />
+              <p>{ytdYear}</p>
+            </div>
+            <div className="ed-stat-card ed-stat-purple">
+              <div className="ed-stat-icon" style={{ background: "#ede9fe", color: "var(--primary-purple)" }}>
+                <FaCalendarAlt />
+              </div>
+              <span>{term.plural}</span>
+              <StatValue text={String(shownYear.count)} />
+              <p>{pastYear ? `in ${ytdYear}` : "this year"}</p>
+            </div>
+            <div className="ed-stat-card ed-stat-blue">
+              <div className="ed-stat-icon" style={{ background: "#dbeafe", color: "#2563eb" }}>
+                <FaChartBar />
+              </div>
+              <span>Avg/Month</span>
+              <StatValue text={String(fmt(shownYear.avg))} />
+              <p>monthly avg</p>
+            </div>
+          </div>
+        )}
 
         {/* ── Outstanding ── */}
         <div className="ed-section-label">Outstanding</div>
